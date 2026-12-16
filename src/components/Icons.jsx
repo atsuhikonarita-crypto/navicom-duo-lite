@@ -74,7 +74,7 @@ export function BackspaceIcon({ size = 22 }) {
   )
 }
 
-export function HomeIcon({ size = 20 }) {
+export function EstimatesIcon({ size = 20 }) {
   return (
     <svg
       width={size}
@@ -87,14 +87,14 @@ export function HomeIcon({ size = 20 }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M3 10.5 12 3l9 7.5" />
-      <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
-      <path d="M9.5 21v-6.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V21" />
+      <path d="M6 3.5h8.5L19 8v12.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z" />
+      <path d="M14 3.5V8h4.5" />
+      <path d="M8.5 12h7M8.5 16h5" />
     </svg>
   )
 }
 
-export function CompassIcon({ size = 20 }) {
+export function MaterialsIcon({ size = 20 }) {
   return (
     <svg
       width={size}
@@ -107,13 +107,13 @@ export function CompassIcon({ size = 20 }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="9" />
-      <polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2" />
+      <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+      <path d="m12 12 8-4.5M12 12v9M12 12 4 7.5" />
     </svg>
   )
 }
 
-export function ClipboardIcon({ size = 20 }) {
+export function SalesIcon({ size = 20 }) {
   return (
     <svg
       width={size}
@@ -126,9 +126,10 @@ export function ClipboardIcon({ size = 20 }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <rect x="5" y="4" width="14" height="17" rx="2.5" />
-      <path d="M9 4.5h6" />
-      <path d="M9 10h6M9 14h6M9 18h4" />
+      <path d="M4 20h16" />
+      <rect x="6" y="12" width="3.2" height="6" rx="1" />
+      <rect x="10.8" y="8" width="3.2" height="10" rx="1" />
+      <rect x="15.6" y="4.5" width="3.2" height="13.5" rx="1" />
     </svg>
   )
 }
@@ -152,6 +153,83 @@ export function SlidersIcon({ size = 20 }) {
       <circle cx="9" cy="7" r="2" fill="var(--color-bg-surface)" />
       <circle cx="15" cy="12" r="2" fill="var(--color-bg-surface)" />
       <circle cx="10" cy="17" r="2" fill="var(--color-bg-surface)" />
+    </svg>
+  )
+}
+
+export function SearchIcon({ size = 17 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
+    </svg>
+  )
+}
+
+export function RefreshIcon({ size = 16, spinning = false }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={spinning ? 'icon-spin' : undefined}
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  )
+}
+
+export function CloseIcon({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  )
+}
+
+export function AlertIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4.5" />
+      <circle cx="12" cy="16.2" r="0.8" fill="currentColor" />
     </svg>
   )
 }
@@ -232,15 +310,15 @@ export function ShieldIcon({ size = 20 }) {
 
 export function MenuIcon({ name, size = 20 }) {
   switch (name) {
-    case 'home':
-      return <HomeIcon size={size} />
-    case 'guide':
-      return <CompassIcon size={size} />
-    case 'records':
-      return <ClipboardIcon size={size} />
+    case 'estimates':
+      return <EstimatesIcon size={size} />
+    case 'materials':
+      return <MaterialsIcon size={size} />
+    case 'sales':
+      return <SalesIcon size={size} />
     case 'settings':
       return <SlidersIcon size={size} />
     default:
-      return <HomeIcon size={size} />
+      return <EstimatesIcon size={size} />
   }
 }
