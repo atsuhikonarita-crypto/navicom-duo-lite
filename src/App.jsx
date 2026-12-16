@@ -1,122 +1,48 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useState } from 'react'
+import DuoShell from './components/DuoShell.jsx'
+import PasscodeLock from './components/PasscodeLock.jsx'
 
-function App() {
-  const [count, setCount] = useState(0)
+// 端末の認証状態をブラウザへ永続化する localStorage キー
+const UNLOCK_STORAGE_KEY = 'navicom_duo_lite_unlocked'
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function readUnlockState() {
+  try {
+    return window.localStorage.getItem(UNLOCK_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
 }
 
-export default App
+/**
+ * NAVICOM Duo Lite ルートコンポーネント
+ * - 初回起動時は4桁パスコードロック画面を表示
+ * - 一度認証した端末は localStorage により次回以降スキップ
+ * - ヘッダー等のロックボタンでいつでも再ロック可能
+ */
+export default function App() {
+  const [isUnlocked, setIsUnlocked] = useState(readUnlockState)
+
+  const handleUnlock = useCallback(() => {
+    try {
+      window.localStorage.setItem(UNLOCK_STORAGE_KEY, 'true')
+    } catch {
+      // プライベートブラウズ等で保存できない場合もメモリ上では解除を継続
+    }
+    setIsUnlocked(true)
+  }, [])
+
+  const handleLock = useCallback(() => {
+    try {
+      window.localStorage.removeItem(UNLOCK_STORAGE_KEY)
+    } catch {
+      // ストレージ操作不可時でも安全にロック画面へ遷移
+    }
+    setIsUnlocked(false)
+  }, [])
+
+  if (!isUnlocked) {
+    return <PasscodeLock onUnlock={handleUnlock} />
+  }
+
+  return <DuoShell onLock={handleLock} />
+}

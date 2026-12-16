@@ -1,0 +1,245 @@
+/* 起動時パスコードロック画面スタイル */
+.lock-screen {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + var(--safe-top)) calc(18px + var(--safe-right))
+    calc(24px + var(--safe-bottom)) calc(18px + var(--safe-left));
+  animation: fadeIn 260ms ease-out;
+}
+
+.lock-panel {
+  width: 100%;
+  max-width: 390px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 28px 22px 24px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 28px;
+  box-shadow: var(--shadow-md);
+}
+
+/* 外側縦長スマホ画面では余白を詰めて片手親指の届きやすさを重視 */
+@media (max-width: 480px) {
+  .lock-screen {
+    align-items: flex-end;
+    padding-bottom: calc(18px + var(--safe-bottom));
+  }
+
+  .lock-panel {
+    max-width: 100%;
+    padding: 24px 16px 20px;
+    border-radius: 26px;
+    gap: 20px;
+  }
+}
+
+.lock-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.lock-brand {
+  color: var(--color-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  filter: drop-shadow(0 6px 14px rgba(11, 95, 255, 0.2));
+}
+
+.lock-title {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  line-height: 1.25;
+}
+
+.lock-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.lock-indicator-area {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.lock-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 6px 0;
+}
+
+.lock-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: transparent;
+  transition:
+    transform var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.lock-dot.is-filled {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  transform: scale(1.12);
+}
+
+.lock-dots--error {
+  animation: passcodeShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.lock-dots--error .lock-dot.is-filled,
+.lock-dots--error .lock-dot {
+  border-color: var(--color-danger);
+}
+
+.lock-dots--error .lock-dot.is-filled {
+  background: var(--color-danger);
+}
+
+.lock-dots--success .lock-dot.is-filled {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  transform: scale(1.18);
+}
+
+.lock-feedback {
+  min-height: 22px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-align: center;
+  line-height: 1.4;
+  transition: color var(--transition-fast);
+}
+
+.lock-feedback.is-error {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.lock-feedback.is-success {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+/* テンキー配列 */
+.lock-keypad {
+  width: 100%;
+  max-width: 288px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  justify-items: center;
+}
+
+.keypad-btn {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-key);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  transition:
+    transform 110ms ease,
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.keypad-btn:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  border-color: rgba(11, 95, 255, 0.24);
+  color: var(--color-accent-ink);
+}
+
+.keypad-btn:active:not(:disabled) {
+  transform: scale(0.93);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.keypad-digit {
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.keypad-btn--utility {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+}
+
+.keypad-btn--utility:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+  border-color: transparent;
+  color: var(--color-text-primary);
+}
+
+.keypad-btn--utility:active:not(:disabled) {
+  background: var(--color-border-strong);
+  border-color: transparent;
+  color: var(--color-text-primary);
+}
+
+.keypad-btn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.keypad-utility-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@keyframes passcodeShake {
+  10%,
+  90% {
+    transform: translateX(-2px);
+  }
+  20%,
+  80% {
+    transform: translateX(5px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-7px);
+  }
+  40%,
+  60% {
+    transform: translateX(7px);
+  }
+}

@@ -1,16 +1,25 @@
-# React + Vite
+# NAVICOM Duo Lite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+iPhone Duo の「外側縦長画面（片手操作）」と「内側大画面（2ペイン表示）」の両方に最適化した軽量フロントエンドアプリの初期構築リポジトリです。
 
-Currently, two official plugins are available:
+## 実装済み機能（初期構築）
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **起動時4桁パスコードロック画面**
+   - 起動時に4桁の数字パスコード（初期コード：`1234`）入力を表示
+   - 4桁目のタップと同時に自動判定（ハードウェアキーボード入力にも対応）
+   - 認証成功後は `localStorage`（キー：`navicom_duo_lite_unlocked`）に状態を保存し、次回以降は入力なしでホーム画面を表示
+   - 画面上部ヘッダーおよび「設定」画面から、いつでもロック（ログアウト）可能
 
-## React Compiler
+2. **iPhone Duo 最適化トップ画面（画面切り替え骨組み）**
+   - **外側画面（幅 768px 未満）**：片手親指で操作しやすい下部固定メニューバー＋1ペイン一覧／詳細切り替え
+   - **内側大画面（幅 768px 以上）**：左ペイン（メニュー＆項目一覧）＋右ペイン（詳細表示）の常時2ペイン構成
+   - 初期構築段階では外部DB（GAS / microCMS）への通信は行わず、画面切り替えとレイアウト骨組みのみ実装
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 開発コマンド
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm install
+npm run dev
+npm run lint
+npm run build
+```
