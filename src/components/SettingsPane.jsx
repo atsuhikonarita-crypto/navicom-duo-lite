@@ -13,7 +13,7 @@ const SETTINGS_ITEMS = [
     id: 'env',
     tag: '接続環境',
     title: 'API接続先と環境変数の設定状況',
-    meta: '全7項目・GET閲覧専用',
+    meta: '全7項目・安全制限',
     summary:
       'GAS 3項目・材料用microCMS 2項目・月次報告用microCMS 2項目の設定状態を確認できます。',
   },
@@ -113,11 +113,13 @@ export function useSettingsTabContent({
         <header className="duo-detail-header">
           <div className="duo-detail-meta-row">
             <span className="duo-item-tag">接続環境（計{envStatusList.length}項目）</span>
-            <span className="status-badge status-badge--confirmed">完全閲覧専用（GETのみ）</span>
+            <span className="status-badge status-badge--confirmed">
+              見積中のみ保存可（安全制限）
+            </span>
           </div>
           <h2 className="duo-detail-title">API接続先と環境変数の設定状況</h2>
           <p className="duo-detail-lead">
-            すべての接続先URL・APIキーはビルド時の静的参照（import.meta.env.VITE_...）から読み込まれます。セキュリティ保護のためキー値そのものは表示しません。
+            すべての接続先URL・APIキーはビルド時の静的参照（import.meta.env.VITE_...）から読み込まれます。受注確定・書出・削除のPOSTは実装しておらず、キー値そのものも画面表示しません。
           </p>
         </header>
 

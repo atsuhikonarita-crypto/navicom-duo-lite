@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
+  getEstimateOriginLabel,
+  isMobileEstimateId,
+} from '../utils/estimateCalc.js'
+import {
   createDatePreset,
   formatCurrency,
   formatDateDisplay,
@@ -11,6 +15,7 @@ import EstimateDetailView from './EstimateDetailView.jsx'
 import {
   ChevronRightIcon,
   CloseIcon,
+  PlusIcon,
   RefreshIcon,
   SearchIcon,
 } from './Icons.jsx'
@@ -31,12 +36,18 @@ const DATE_PRESETS = [
 
 /**
  * 見積履歴DBタブ：一覧ペイン（左／外側画面）と詳細ペイン（右／外側詳細画面）を生成
+ * - `+ 新規見積` ボタン、一覧・詳細での「スマホ版 / PC版」登録元バッジを表示
+ * - 「見積中」案件の詳細から編集画面へ遷移可能（受注確定・書出済は完全閲覧専用）
  */
 export function useEstimatesTabContent({
   state,
   query,
+  selectedEstimateKey,
+  onSelectEstimateKey,
   onChangeQueryAndFetch,
   onRefresh,
+  onCreateEstimate,
+  onEditEstimate,
   isTwoPane,
   onSelectDetailMobile,
 }) {
@@ -44,7 +55,6 @@ export function useEstimatesTabContent({
   const [keyword, setKeyword] = useState('')
   const [draftStart, setDraftStart] = useState(query.startDate)
   const [draftEnd, setDraftEnd] = useState(query.endDate)
-  const [selectedId, setSelectedId] = useState(null)
 
   // 日付の新しい順に並べたうえでステータス・キーワードで絞り込み
   const sortedItems = useMemo(() => {
@@ -83,6 +93,7 @@ export function useEstimatesTabContent({
         item.productCode,
         item.category,
         item.customerCode,
+        getEstimateOriginLabel(item.estimateId),
       ]
         .filter(Boolean)
         .join(' ')
@@ -94,14 +105,14 @@ export function useEstimatesTabContent({
 
   const resolvedSelectedItem = useMemo(() => {
     if (filteredItems.length === 0) return null
-    if (selectedId) {
+    if (selectedEstimateKey) {
       const found = filteredItems.find(
-        (item, idx) => getEstimateKey(item, idx) === selectedId,
+        (item, idx) => getEstimateKey(item, idx) === selectedEstimateKey,
       )
       if (found) return found
     }
     return filteredItems[0]
-  }, [filteredItems, selectedId])
+  }, [filteredItems, selectedEstimateKey])
 
   const handlePresetClick = (presetId) => {
     if (presetId === 'all') {
@@ -135,7 +146,7 @@ export function useEstimatesTabContent({
   }
 
   const handleCardSelect = (itemKey) => {
-    setSelectedId(itemKey)
+    onSelectEstimateKey(itemKey)
     if (!isTwoPane) {
       onSelectDetailMobile()
     }
@@ -143,7 +154,7 @@ export function useEstimatesTabContent({
 
   const primaryContent = (
     <div className="db-pane-stack">
-      {/* ヘッダー＆更新ボタン */}
+      {/* ヘッダー＆新規見積＋更新ボタン */}
       <div className="db-pane-top">
         <div>
           <h2 className="duo-section-heading">見積履歴</h2>
@@ -154,16 +165,29 @@ export function useEstimatesTabContent({
             {state.lastFetchedAt ? `・更新 ${state.lastFetchedAt}` : ''}
           </p>
         </div>
-        <button
-          id="btn-refresh-estimates"
-          type="button"
-          className="db-refresh-btn"
-          onClick={onRefresh}
-          disabled={state.loading}
-        >
-          <RefreshIcon size={15} spinning={state.loading} />
-          <span>最新を取得</span>
-        </button>
+
+        <div className="db-pane-actions">
+          <button
+            id="btn-new-estimate"
+            type="button"
+            className="db-primary-action-btn"
+            onClick={onCreateEstimate}
+          >
+            <PlusIcon size={16} />
+            <span>新規見積</span>
+          </button>
+          <button
+            id="btn-refresh-estimates"
+            type="button"
+            className="db-refresh-btn"
+            onClick={onRefresh}
+            disabled={state.loading}
+            aria-label="最新の見積履歴を取得"
+          >
+            <RefreshIcon size={15} spinning={state.loading} />
+            <span>更新</span>
+          </button>
+        </div>
       </div>
 
       {/* 期間プリセット＆カスタム期間入力 */}
@@ -278,7 +302,7 @@ export function useEstimatesTabContent({
           description={
             keyword || statusFilter !== 'all'
               ? '検索キーワードやステータス絞り込みを解除すると他の案件が表示されます。'
-              : '指定期間内のデータがありません。「全件取得」または期間変更をお試しください。'
+              : '指定期間内のデータがありません。「+ 新規見積」で作成するか期間を変更してください。'
           }
           actionLabel={
             keyword || statusFilter !== 'all'
@@ -308,6 +332,7 @@ export function useEstimatesTabContent({
             const isSelected =
               resolvedSelectedItem && getEstimateKey(resolvedSelectedItem, -1) === key
             const isConfirmed = item.status === '受注確定'
+            const isMobileOrigin = isMobileEstimateId(item.estimateId)
             const amount = getEstimateEffectiveAmount(item)
 
             return (
@@ -327,6 +352,13 @@ export function useEstimatesTabContent({
                     }`}
                   >
                     {formatText(item.status, '未設定')}
+                  </span>
+                  <span
+                    className={`origin-badge ${
+                      isMobileOrigin ? 'origin-badge--mobile' : 'origin-badge--pc'
+                    }`}
+                  >
+                    {getEstimateOriginLabel(item.estimateId)}
                   </span>
                   <span className="duo-item-meta">
                     {formatDateDisplay(item.orderDate || item.date)}
@@ -361,15 +393,18 @@ export function useEstimatesTabContent({
   )
 
   const detailContent = resolvedSelectedItem ? (
-    <EstimateDetailView estimate={resolvedSelectedItem} />
+    <EstimateDetailView
+      estimate={resolvedSelectedItem}
+      onEditEstimate={onEditEstimate}
+    />
   ) : (
     <div className="duo-detail-sheet">
       <EmptyState
         title="見積案件を選択してください"
         description={
           state.unconfigured
-            ? `環境変数 ${state.envVar} が設定されると見積詳細を表示できます。`
-            : '左の一覧から案件をタップすると、金額・納期・明細（signs / options / transports）の詳細が表示されます。'
+            ? `環境変数 ${state.envVar} が設定されると見積詳細を表示できます。「+ 新規見積」から作成画面の操作確認も可能です。`
+            : '左の一覧から案件をタップすると、金額・納期・明細の詳細を表示します。「見積中」の案件はそのまま編集できます。'
         }
       />
     </div>
@@ -382,7 +417,7 @@ export function useEstimatesTabContent({
   }
 }
 
-function getEstimateKey(item, fallbackIdx) {
+export function getEstimateKey(item, fallbackIdx) {
   if (!item || typeof item !== 'object') return `est-${fallbackIdx}`
   return (
     String(item.estimateId || '').trim() ||

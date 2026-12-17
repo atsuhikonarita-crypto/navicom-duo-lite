@@ -1,13 +1,17 @@
 /**
- * NAVICOM Duo Lite 共通APIクライアント（完全閲覧専用・GET通信のみ）
+ * NAVICOM Duo Lite 共通APIクライアント
  *
  * 【安全ルール】
- * - すべての通信は閲覧専用の GET のみ行い、スプレッドシート等を書き換える POST は実装しません。
+ * - 書き込みを伴う通信は「見積作成・編集保存（status: "見積中" 固定）」のみ許可し、
+ *   受注確定・見積中に戻す・一括書出し・削除・売上一覧シート生成は一切実装しません。
  * - GAS エンドポイントへの GET は CORS プリフライトを回避するため、
  *   カスタムヘッダーを一切付けずに素の fetch(url) で呼び出します。
- * - 接続先 URL・API キーはすべて import.meta.env.VITE_... から読み込みます。
+ * - GAS への見積保存 POST はプリフライト回避のため
+ *   Content-Type: text/plain;charset=utf-8 で送信します。
+ * - 接続先 URL・API キーはすべて静的参照 import.meta.env.VITE_... から読み込みます。
  */
 
+import { isEstimateEditable } from '../utils/estimateCalc.js'
 import { parseNumber, parseYearMonth, toGasDateQuery } from '../utils/format.js'
 
 function trimEnv(value) {
@@ -51,43 +55,43 @@ export function getEnvConfigStatus() {
   return [
     {
       group: 'gas',
-      groupLabel: 'GAS 接続先（閲覧専用）',
+      groupLabel: 'GAS 接続先（見積中のみ保存可）',
       key: 'VITE_GAS_MATERIAL_URL',
       label: '材料DB（GAS）',
       configured: Boolean(env.gasMaterialUrl),
-      requiredFor: '材料DBタブの一覧・在庫（在庫m／在庫金額）表示',
+      requiredFor: '材料DBタブの在庫表示・見積作成の材料フォールバック',
     },
     {
       group: 'gas',
-      groupLabel: 'GAS 接続先（閲覧専用）',
+      groupLabel: 'GAS 接続先（見積中のみ保存可）',
       key: 'VITE_GAS_ESTIMATE_URL',
       label: '見積履歴DB（GAS）',
       configured: Boolean(env.gasEstimateUrl),
-      requiredFor: '見積履歴タブ・売上集計タブの閲覧',
+      requiredFor: '見積履歴閲覧・売上集計・見積中のみ新規/編集保存',
     },
     {
       group: 'gas',
-      groupLabel: 'GAS 接続先（閲覧専用）',
+      groupLabel: 'GAS 接続先（見積中のみ保存可）',
       key: 'VITE_GAS_SALES_URL',
       label: '売上DB（GAS）',
       configured: Boolean(env.gasSalesUrl),
-      requiredFor: '接続状態チェック（GETのみ）',
+      requiredFor: '接続状態チェック（GETのみ・POSTなし）',
     },
     {
       group: 'materialMicroCms',
-      groupLabel: '材料用 microCMS（将来拡張・高速取得用）',
+      groupLabel: '材料用 microCMS（見積作成の材料マスタ優先取得）',
       key: 'VITE_MICROCMS_SERVICE_DOMAIN',
       label: '材料用 microCMS ドメイン',
       configured: Boolean(env.materialMicroCmsDomain),
-      requiredFor: '将来の見積・材料高速取得向け設定',
+      requiredFor: '見積作成時の材料選択肢取得（未設定時はGASフォールバック）',
     },
     {
       group: 'materialMicroCms',
-      groupLabel: '材料用 microCMS（将来拡張・高速取得用）',
+      groupLabel: '材料用 microCMS（見積作成の材料マスタ優先取得）',
       key: 'VITE_MICROCMS_API_KEY',
       label: '材料用 microCMS APIキー',
       configured: Boolean(env.materialMicroCmsApiKey),
-      requiredFor: '将来の見積・材料高速取得向け設定',
+      requiredFor: '見積作成時の材料選択肢取得（未設定時はGASフォールバック）',
     },
     {
       group: 'monthlyMicroCms',
@@ -492,3 +496,334 @@ export function resolveMicroCmsTargetForMonth(rawData, targetYm) {
     note,
   }
 }
+
+// =========================================================
+// 5. 見積作成・編集用：材料マスタ取得（microCMS優先 ＋ GASフォールバック）
+// =========================================================
+
+const MICROCMS_MATERIAL_IDS = {
+  media: 'omepou7g7l4x',
+  lami: 'eru4r8x0b',
+  cutting: '55shr_o7gl69',
+  retack: 'unyp-908t',
+}
+
+function classifyGasMaterialCategory(categoryText) {
+  const text = String(categoryText ?? '').trim()
+  if (!text) return null
+  if (text.includes('メディア')) return 'media'
+  if (text.includes('ラミネート') || text.includes('ラミ')) return 'lami'
+  if (text.includes('カッティングシート') || text.includes('カッティング')) return 'cutting'
+  if (text.includes('リタックシート') || text.includes('リタック')) return 'retack'
+  return null
+}
+
+function buildCatalogFromGas(gasMaterials = []) {
+  const catalog = { media: [], lami: [], cutting: [], retack: [] }
+  if (!Array.isArray(gasMaterials)) return catalog
+
+  gasMaterials.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return
+    const bucket = classifyGasMaterialCategory(item['材料区分'])
+    if (!bucket) return
+
+    const name = String(item['品名'] || item['品番'] || '').trim()
+    if (!name) return
+
+    catalog[bucket].push({
+      id: `gas-${bucket}-${item.rowNumber ?? idx}`,
+      name,
+      price: parseNumber(item['販売単価']) ?? 0,
+      width: parseNumber(item['幅']) ?? 0,
+    })
+  })
+
+  return catalog
+}
+
+function buildCatalogFromMicroCms(contents = []) {
+  const catalog = { media: [], lami: [], cutting: [], retack: [] }
+  if (!Array.isArray(contents)) return catalog
+
+  contents.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return
+    const matId = item.material?.id
+    let bucket = null
+    if (matId === MICROCMS_MATERIAL_IDS.media) bucket = 'media'
+    else if (matId === MICROCMS_MATERIAL_IDS.lami) bucket = 'lami'
+    else if (matId === MICROCMS_MATERIAL_IDS.cutting) bucket = 'cutting'
+    else if (matId === MICROCMS_MATERIAL_IDS.retack) bucket = 'retack'
+    if (!bucket) return
+
+    const name = String(item.item_name || item.item_code || '').trim()
+    if (!name) return
+
+    catalog[bucket].push({
+      id: item.id || `cms-${bucket}-${idx}`,
+      name,
+      price: parseNumber(item.selling_unit_price) ?? 0,
+      width: parseNumber(item.width) ?? 0,
+    })
+  })
+
+  return catalog
+}
+
+function countCatalogItems(catalog) {
+  return (
+    catalog.media.length +
+    catalog.lami.length +
+    catalog.cutting.length +
+    catalog.retack.length
+  )
+}
+
+/**
+ * 見積エディタ用の材料選択肢を取得（microCMS優先 → GASフォールバック）
+ */
+export async function fetchEstimateMaterialCatalog(cachedGasMaterials = []) {
+  const { materialMicroCmsDomain, materialMicroCmsApiKey } = getEnvValues()
+
+  // 1) microCMS（材料用）が設定されていれば優先取得
+  if (materialMicroCmsDomain && materialMicroCmsApiKey) {
+    const payload = await fetchMicroCmsEndpointSilent(
+      materialMicroCmsDomain,
+      materialMicroCmsApiKey,
+      'materials',
+    )
+    const contents = Array.isArray(payload?.contents) ? payload.contents : []
+    const cmsCatalog = buildCatalogFromMicroCms(contents)
+    if (countCatalogItems(cmsCatalog) > 0) {
+      return {
+        ...cmsCatalog,
+        source: 'microcms',
+        sourceLabel: 'microCMS（材料マスタ）',
+        warning: '',
+      }
+    }
+  }
+
+  // 2) フォールバック：取得済みGAS材料一覧、未取得ならGASからGET
+  let gasList = Array.isArray(cachedGasMaterials) ? cachedGasMaterials : []
+  if (gasList.length === 0) {
+    const gasRes = await fetchMaterials()
+    if (gasRes.ok && Array.isArray(gasRes.data)) {
+      gasList = gasRes.data
+    }
+  }
+
+  const gasCatalog = buildCatalogFromGas(gasList)
+  if (countCatalogItems(gasCatalog) > 0) {
+    return {
+      ...gasCatalog,
+      source: 'gas',
+      sourceLabel: 'GAS 材料DB（フォールバック）',
+      warning: '',
+    }
+  }
+
+  return {
+    media: [],
+    lami: [],
+    cutting: [],
+    retack: [],
+    source: 'empty',
+    sourceLabel: '未取得',
+    warning:
+      '材料リストを取得できませんでした。環境変数（microCMS または VITE_GAS_MATERIAL_URL）を確認してください。',
+  }
+}
+
+// =========================================================
+// 6. 得意先（納入場所）候補の取得（見積履歴＋GAS getCustomers任意統合）
+// =========================================================
+
+export async function fetchCustomerSuggestions(cachedEstimates = []) {
+  const set = new Set()
+
+  if (Array.isArray(cachedEstimates)) {
+    for (const est of cachedEstimates) {
+      const place = String(est?.deliveryPlace ?? '').trim()
+      if (place) set.add(place)
+    }
+  }
+
+  const { gasEstimateUrl } = getEnvValues()
+  if (gasEstimateUrl) {
+    try {
+      const url = buildUrlWithParams(gasEstimateUrl, { action: 'getCustomers' })
+      const response = await fetch(url)
+      if (response.ok) {
+        const text = await response.text()
+        const json = JSON.parse(text)
+        const list = Array.isArray(json)
+          ? json
+          : Array.isArray(json?.data)
+            ? json.data
+            : Array.isArray(json?.customers)
+              ? json.customers
+              : []
+        for (const entry of list) {
+          if (typeof entry === 'string') {
+            const v = entry.trim()
+            if (v) set.add(v)
+          } else if (entry && typeof entry === 'object') {
+            const v = String(
+              entry.deliveryPlace || entry.name || entry.customerName || '',
+            ).trim()
+            if (v) set.add(v)
+          }
+        }
+      }
+    } catch {
+      // 未対応・エラー時は静かにスキップし、見積履歴由来の候補を使用
+    }
+  }
+
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'))
+}
+
+// =========================================================
+// 7. 見積の安全保存（PC版 doPost 互換・ステータス "見積中" 固定・二重チェック）
+// =========================================================
+
+export async function saveEstimateToGas(payload, originalEstimate = null) {
+  // 【安全ガードレール 二重チェック】
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, error: '保存データが不正です。' }
+  }
+
+  if (payload.status !== '見積中') {
+    return {
+      ok: false,
+      blocked: true,
+      error: '安全制限：スマホ版から保存できるステータスは「見積中」のみです。',
+    }
+  }
+
+  // 既存案件の上書き時は「見積中」かつ受注番号・書出月なしを二重確認
+  if (originalEstimate) {
+    if (!isEstimateEditable(originalEstimate)) {
+      return {
+        ok: false,
+        blocked: true,
+        error:
+          '安全制限：「見積中」以外の案件、または受注番号・書出月が登録済みの案件は上書き保存できません。',
+      }
+    }
+  }
+
+  // ペイロード側に orderNumber が混入していた場合も拒否
+  if (String(payload.orderNumber ?? '').trim() !== '') {
+    return {
+      ok: false,
+      blocked: true,
+      error: '安全制限：受注番号が設定済みのデータはスマホ版から送信できません。',
+    }
+  }
+
+  const projectName = String(payload.projectName ?? '').trim()
+  if (!projectName) {
+    return { ok: false, error: '物件名を入力してください。' }
+  }
+
+  const { gasEstimateUrl } = getEnvValues()
+  if (!gasEstimateUrl) {
+    return {
+      ok: false,
+      unconfigured: true,
+      envVar: 'VITE_GAS_ESTIMATE_URL',
+      error: '未設定（VITE_GAS_ESTIMATE_URL）のため保存できません。',
+    }
+  }
+
+  // ホワイトリスト形式でPC版 doPost 互換ペイロードを確定（statusは必ず "見積中" 固定）
+  const safePayload = {
+    estimateId: String(payload.estimateId || '').trim(),
+    projectName,
+    customerCode: String(payload.customerCode || '').trim() || 'N1999',
+    deliveryPlace: String(payload.deliveryPlace || '').trim(),
+    projectGrandTotal: Number(payload.projectGrandTotal) || 0,
+    orderGrandTotal: Number(payload.orderGrandTotal) || 0,
+    signs: Array.isArray(payload.signs) ? payload.signs : [],
+    options: Array.isArray(payload.options) ? payload.options : [],
+    transports: Array.isArray(payload.transports) ? payload.transports : [],
+    status: '見積中',
+    productCategory: payload.productCategory === 'CUTTING' ? 'CUTTING' : 'IJ',
+  }
+
+  let response
+  try {
+    // CORSプリフライト回避のため Content-Type: text/plain;charset=utf-8 を指定
+    response = await fetch(gasEstimateUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(safePayload),
+    })
+  } catch {
+    return {
+      ok: false,
+      error: '保存通信に失敗しました。ネットワーク接続またはGAS公開設定を確認してください。',
+    }
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: `保存サーバーからエラー応答（HTTP ${response.status}）が返されました。`,
+    }
+  }
+
+  let rawText = ''
+  try {
+    rawText = await response.text()
+  } catch {
+    return { ok: false, error: '保存応答の読み取りに失敗しました。' }
+  }
+
+  let resultJson = null
+  try {
+    resultJson = JSON.parse(rawText)
+  } catch {
+    const looksLikeHtml = /<!doctype|<html/i.test(rawText)
+    return {
+      ok: false,
+      error: looksLikeHtml
+        ? 'GASからHTML応答が返されました。デプロイ権限やdoPost設定を確認してください。'
+        : '保存応答のJSON解析に失敗しました。',
+    }
+  }
+
+  if (resultJson?.status === 'error') {
+    return {
+      ok: false,
+      error: resultJson.message || 'GAS側で保存エラーが返されました。',
+    }
+  }
+
+  const savedId =
+    resultJson?.estimateId ||
+    resultJson?.data?.estimateId ||
+    safePayload.estimateId
+  const createdAt =
+    resultJson?.createdAt ||
+    resultJson?.data?.createdAt ||
+    resultJson?.date ||
+    ''
+  const updatedAt =
+    resultJson?.updatedAt ||
+    resultJson?.data?.updatedAt ||
+    new Date().toISOString()
+
+  return {
+    ok: true,
+    estimateId: savedId,
+    createdAt,
+    updatedAt,
+    savedPayload: {
+      ...safePayload,
+      estimateId: savedId,
+    },
+  }
+}
+

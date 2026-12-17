@@ -2,15 +2,25 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { MENU_SECTIONS } from '../data/navigation.js'
 import {
   checkSalesGasConnection,
+  fetchCustomerSuggestions,
+  fetchEstimateMaterialCatalog,
   fetchEstimates,
   fetchMaterials,
   fetchMicroCmsRawData,
 } from '../services/api.js'
+import {
+  createEmptyEstimateDraft,
+  isEstimateEditable,
+  normalizeEstimateToDraft,
+} from '../utils/estimateCalc.js'
 import { createDatePreset, formatTimeStamp } from '../utils/format.js'
-import { useEstimatesTabContent } from './EstimatesPane.jsx'
+import EstimateEditor from './EstimateEditor.jsx'
+import { getEstimateKey, useEstimatesTabContent } from './EstimatesPane.jsx'
 import {
   BrandMark,
+  CheckCircleIcon,
   ChevronLeftIcon,
+  CloseIcon,
   LockIcon,
   MenuIcon,
 } from './Icons.jsx'
@@ -48,15 +58,31 @@ const INITIAL_RESOURCE_STATE = {
   lastFetchedAt: '',
 }
 
+const INITIAL_MATERIAL_CATALOG = {
+  media: [],
+  lami: [],
+  cutting: [],
+  retack: [],
+  source: '',
+  sourceLabel: '',
+  warning: '',
+  loading: false,
+  loaded: false,
+}
+
 /**
  * 認証通過後の「NAVICOM Duo Lite」トップ画面シェル
  * - 外側画面（< 768px）：上部ヘッダー＋カード一覧⇔詳細画面＋下部片手メニューバー
  * - 内側大画面（>= 768px）：左ナビ＆一覧ペイン＋右詳細ペインの常時2ペイン表示
- * - 一度取得したGAS／microCMSデータはメモリ（React State）に保持し、タブ切替時の再通信を抑制
+ * - 見積タブから「新規見積作成」「見積中案件の編集」エディタへ遷移可能（ステータスは見積中固定）
  */
 export default function DuoShell({ onLock }) {
   const [activeSectionId, setActiveSectionId] = useState('estimates')
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const [selectedEstimateKey, setSelectedEstimateKey] = useState(null)
+  const [editorSession, setEditorSession] = useState(null) // null | { initialDraft, originalEstimate }
+  const [saveNotice, setSaveNotice] = useState('')
+
   const isTwoPane = useSyncExternalStore(
     subscribeTwoPane,
     getTwoPaneSnapshot,
@@ -71,8 +97,16 @@ export default function DuoShell({ onLock }) {
   }))
   const [estimateState, setEstimateState] = useState(INITIAL_RESOURCE_STATE)
 
-  // 材料DB
+  // 材料DB（在庫表示用GASデータ）
   const [materialState, setMaterialState] = useState(INITIAL_RESOURCE_STATE)
+
+  // 見積エディタ用の材料選択肢（microCMS優先＋GASフォールバック）
+  const [estimateMaterialCatalog, setEstimateMaterialCatalog] = useState(
+    INITIAL_MATERIAL_CATALOG,
+  )
+
+  // 得意先（納入場所）サジェスト候補
+  const [customerSuggestions, setCustomerSuggestions] = useState([])
 
   // microCMS任意連携（月次目標用・静かにメモリキャッシュ）
   const [microCmsState, setMicroCmsState] = useState({
@@ -92,6 +126,22 @@ export default function DuoShell({ onLock }) {
   const estimateFetchedRef = useRef(false)
   const materialFetchedRef = useRef(false)
   const microCmsFetchedRef = useRef(false)
+  const catalogFetchedRef = useRef(false)
+  const noticeTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    }
+  }, [])
+
+  const showSaveNotice = useCallback((message) => {
+    setSaveNotice(message)
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = setTimeout(() => {
+      setSaveNotice('')
+    }, 4500)
+  }, [])
 
   const loadEstimates = useCallback(async (queryParams) => {
     const reqId = ++estimateReqIdRef.current
@@ -167,6 +217,23 @@ export default function DuoShell({ onLock }) {
     setMicroCmsState({ data: raw, loaded: true })
   }, [])
 
+  // 見積エディタ用の材料マスタ（microCMS優先＋GASフォールバック）と得意先候補を準備
+  const loadEstimateMaterialCatalog = useCallback(async () => {
+    catalogFetchedRef.current = true
+    setEstimateMaterialCatalog((prev) => ({ ...prev, loading: true }))
+    const catalog = await fetchEstimateMaterialCatalog(materialState.data)
+    setEstimateMaterialCatalog({
+      ...catalog,
+      loading: false,
+      loaded: true,
+    })
+  }, [materialState.data])
+
+  const loadCustomerSuggestionsForEditor = useCallback(async () => {
+    const list = await fetchCustomerSuggestions(estimateState.data)
+    setCustomerSuggestions(list)
+  }, [estimateState.data])
+
   // 初期表示時（見積履歴タブ）のデータ読み込みを1度だけ非同期実行
   useEffect(() => {
     if (estimateFetchedRef.current) return undefined
@@ -183,6 +250,7 @@ export default function DuoShell({ onLock }) {
     (sectionId) => {
       setActiveSectionId(sectionId)
       setMobileDetailOpen(false)
+      setEditorSession(null)
 
       if (sectionId === 'materials' && !materialFetchedRef.current) {
         loadMaterials()
@@ -233,6 +301,76 @@ export default function DuoShell({ onLock }) {
     setSalesCheckState({ loading: false, result })
   }, [])
 
+  // 新規見積作成を開く（EST-M-${Date.now()} を発番）
+  const handleCreateEstimate = useCallback(() => {
+    const initialDraft = createEmptyEstimateDraft()
+    setEditorSession({
+      initialDraft,
+      originalEstimate: null,
+    })
+    if (!catalogFetchedRef.current) {
+      loadEstimateMaterialCatalog()
+    }
+    loadCustomerSuggestionsForEditor()
+  }, [loadCustomerSuggestionsForEditor, loadEstimateMaterialCatalog])
+
+  // 既存の「見積中」案件を編集する（元の estimateId をそのまま維持）
+  const handleEditEstimate = useCallback(
+    (estimate) => {
+      if (!isEstimateEditable(estimate)) return
+      const initialDraft = normalizeEstimateToDraft(estimate)
+      setEditorSession({
+        initialDraft,
+        originalEstimate: estimate,
+      })
+      if (!catalogFetchedRef.current) {
+        loadEstimateMaterialCatalog()
+      }
+      loadCustomerSuggestionsForEditor()
+    },
+    [loadCustomerSuggestionsForEditor, loadEstimateMaterialCatalog],
+  )
+
+  // 保存成功時：一覧キャッシュを更新し重複保存を防止、エディタを閉じて該当見積を選択
+  const handleEstimateSaved = useCallback(
+    (savedRecord) => {
+      setEstimateState((prev) => {
+        const currentList = Array.isArray(prev.data) ? prev.data : []
+        const existingIndex = currentList.findIndex(
+          (item) =>
+            item &&
+            String(item.estimateId || '').trim() ===
+              String(savedRecord.estimateId || '').trim(),
+        )
+        const nextList =
+          existingIndex >= 0
+            ? currentList.map((item, idx) =>
+                idx === existingIndex ? { ...item, ...savedRecord } : item,
+              )
+            : [savedRecord, ...currentList]
+
+        return {
+          ...prev,
+          data: nextList,
+          loaded: true,
+          error: null,
+          unconfigured: false,
+          lastFetchedAt: formatTimeStamp(),
+        }
+      })
+
+      const savedKey = getEstimateKey(savedRecord, 0)
+      setSelectedEstimateKey(savedKey)
+      setEditorSession(null)
+      setActiveSectionId('estimates')
+      setMobileDetailOpen(false)
+      showSaveNotice(
+        `見積「${savedRecord.projectName}」（${savedRecord.estimateId}）を見積中で保存しました。`,
+      )
+    },
+    [showSaveNotice],
+  )
+
   const openMobileDetail = useCallback(() => {
     setMobileDetailOpen(true)
   }, [])
@@ -241,8 +379,12 @@ export default function DuoShell({ onLock }) {
   const estimatesView = useEstimatesTabContent({
     state: estimateState,
     query: estimateQuery,
+    selectedEstimateKey,
+    onSelectEstimateKey: setSelectedEstimateKey,
     onChangeQueryAndFetch: handleChangeEstimateQueryAndFetch,
     onRefresh: handleRefreshEstimates,
+    onCreateEstimate: handleCreateEstimate,
+    onEditEstimate: handleEditEstimate,
     isTwoPane,
     onSelectDetailMobile: openMobileDetail,
   })
@@ -287,9 +429,17 @@ export default function DuoShell({ onLock }) {
           ? settingsView
           : estimatesView
 
+  const headerModeLabel = editorSession
+    ? editorSession.initialDraft.isNew
+      ? '新規見積作成（見積中）'
+      : '見積編集（見積中）'
+    : isTwoPane
+      ? '2ペイン表示'
+      : activeSection.label
+
   return (
     <div className="duo-app">
-      {/* 共通トップヘッダー（外側・内側どちらでも右上にロックボタンを固定配置） */}
+      {/* 共通トップヘッダー（外側・内側・エディタ中も右上にロックボタンを固定配置） */}
       <header className="duo-header">
         <div className="duo-header-brand">
           <span className="duo-header-mark" aria-hidden="true">
@@ -297,9 +447,7 @@ export default function DuoShell({ onLock }) {
           </span>
           <div className="duo-header-titles">
             <h1 className="duo-header-title">NAVICOM Duo Lite</h1>
-            <span className="duo-header-mode">
-              {isTwoPane ? '2ペイン表示・閲覧専用' : `${activeSection.label}・閲覧専用`}
-            </span>
+            <span className="duo-header-mode">{headerModeLabel}</span>
           </div>
         </div>
 
@@ -315,100 +463,136 @@ export default function DuoShell({ onLock }) {
         </button>
       </header>
 
-      {/* メイン領域：幅768px以上で2ペイン、未満で片手1ペイン表示 */}
-      <div className="duo-workspace">
-        {/* 左ペイン（2ペイン時は常時表示、片手時は詳細を開いていない時に一覧を表示） */}
-        <aside
-          className={`duo-primary-pane${
-            !isTwoPane && mobileDetailOpen ? ' is-hidden-mobile' : ''
-          }`}
-          aria-label="メニューおよび一覧"
-        >
-          {/* 内側2ペイン専用の主要メニューナビゲーション */}
-          <nav className="duo-side-nav" aria-label="主要メニュー">
-            <p className="duo-pane-caption">業務メニュー</p>
-            <ul className="duo-side-nav-list">
-              {MENU_SECTIONS.map((section) => {
-                const isActive = section.id === activeSection.id
-                return (
-                  <li key={section.id}>
-                    <button
-                      id={`side-nav-${section.id}`}
-                      type="button"
-                      className={`duo-side-nav-btn${isActive ? ' is-active' : ''}`}
-                      onClick={() => handleSelectSection(section.id)}
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      <span className="duo-side-nav-icon">
-                        <MenuIcon name={section.id} size={19} />
-                      </span>
-                      <span className="duo-side-nav-text">
-                        <span className="duo-side-nav-label">
-                          {section.label}
-                        </span>
-                        <span className="duo-side-nav-sub">
-                          {section.subtitle}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </nav>
+      {/* 保存完了トースト通知 */}
+      {saveNotice && (
+        <div className="duo-toast-bar" role="status" aria-live="polite" id="duo-save-notice">
+          <span className="duo-toast-content">
+            <CheckCircleIcon size={16} />
+            <span>{saveNotice}</span>
+          </span>
+          <button
+            type="button"
+            className="duo-toast-close"
+            onClick={() => setSaveNotice('')}
+            aria-label="通知を閉じる"
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      )}
 
-          {/* 選択中タブの一覧・検索・集計コンテンツ */}
-          <section className="duo-section-list-area">
-            {activeView.primaryContent}
-          </section>
-        </aside>
-
-        {/* 右ペイン（2ペイン時は常時表示、片手時は項目選択時に詳細表示） */}
-        <main
-          className={`duo-detail-pane${
-            !isTwoPane && !mobileDetailOpen ? ' is-hidden-mobile' : ''
-          }`}
-          aria-live="polite"
-        >
-          {!isTwoPane && mobileDetailOpen && (
-            <div className="duo-mobile-back-bar">
-              <button
-                id="btn-mobile-back"
-                type="button"
-                className="duo-back-btn"
-                onClick={() => setMobileDetailOpen(false)}
-              >
-                <ChevronLeftIcon size={18} />
-                <span>{activeView.backLabel}</span>
-              </button>
-            </div>
-          )}
-
-          {activeView.detailContent}
-        </main>
-      </div>
-
-      {/* 外側縦長画面（片手操作）専用の下部固定メニューバー */}
-      <nav className="duo-bottom-nav" aria-label="下部主要メニュー">
-        {MENU_SECTIONS.map((section) => {
-          const isActive = section.id === activeSection.id
-          return (
-            <button
-              key={section.id}
-              id={`bottom-nav-${section.id}`}
-              type="button"
-              className={`duo-bottom-nav-btn${isActive ? ' is-active' : ''}`}
-              onClick={() => handleSelectSection(section.id)}
-              aria-current={isActive ? 'page' : undefined}
+      {/* 見積エディタ表示時 vs 通常4タブワークスペース */}
+      {editorSession ? (
+        <EstimateEditor
+          key={editorSession.initialDraft.estimateId}
+          initialDraft={editorSession.initialDraft}
+          originalEstimate={editorSession.originalEstimate}
+          materialCatalog={estimateMaterialCatalog}
+          customerSuggestions={customerSuggestions}
+          onCancel={() => setEditorSession(null)}
+          onSaved={handleEstimateSaved}
+          onReloadMaterials={loadEstimateMaterialCatalog}
+        />
+      ) : (
+        <>
+          {/* メイン領域：幅768px以上で2ペイン、未満で片手1ペイン表示 */}
+          <div className="duo-workspace">
+            {/* 左ペイン（2ペイン時は常時表示、片手時は詳細を開いていない時に一覧を表示） */}
+            <aside
+              className={`duo-primary-pane${
+                !isTwoPane && mobileDetailOpen ? ' is-hidden-mobile' : ''
+              }`}
+              aria-label="メニューおよび一覧"
             >
-              <span className="duo-bottom-nav-icon">
-                <MenuIcon name={section.id} size={21} />
-              </span>
-              <span className="duo-bottom-nav-label">{section.shortLabel}</span>
-            </button>
-          )
-        })}
-      </nav>
+              {/* 内側2ペイン専用の主要メニューナビゲーション */}
+              <nav className="duo-side-nav" aria-label="主要メニュー">
+                <p className="duo-pane-caption">業務メニュー</p>
+                <ul className="duo-side-nav-list">
+                  {MENU_SECTIONS.map((section) => {
+                    const isActive = section.id === activeSection.id
+                    return (
+                      <li key={section.id}>
+                        <button
+                          id={`side-nav-${section.id}`}
+                          type="button"
+                          className={`duo-side-nav-btn${isActive ? ' is-active' : ''}`}
+                          onClick={() => handleSelectSection(section.id)}
+                          aria-current={isActive ? 'page' : undefined}
+                        >
+                          <span className="duo-side-nav-icon">
+                            <MenuIcon name={section.id} size={19} />
+                          </span>
+                          <span className="duo-side-nav-text">
+                            <span className="duo-side-nav-label">
+                              {section.label}
+                            </span>
+                            <span className="duo-side-nav-sub">
+                              {section.subtitle}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </nav>
+
+              {/* 選択中タブの一覧・検索・集計コンテンツ */}
+              <section className="duo-section-list-area">
+                {activeView.primaryContent}
+              </section>
+            </aside>
+
+            {/* 右ペイン（2ペイン時は常時表示、片手時は項目選択時に詳細表示） */}
+            <main
+              className={`duo-detail-pane${
+                !isTwoPane && !mobileDetailOpen ? ' is-hidden-mobile' : ''
+              }`}
+              aria-live="polite"
+            >
+              {!isTwoPane && mobileDetailOpen && (
+                <div className="duo-mobile-back-bar">
+                  <button
+                    id="btn-mobile-back"
+                    type="button"
+                    className="duo-back-btn"
+                    onClick={() => setMobileDetailOpen(false)}
+                  >
+                    <ChevronLeftIcon size={18} />
+                    <span>{activeView.backLabel}</span>
+                  </button>
+                </div>
+              )}
+
+              {activeView.detailContent}
+            </main>
+          </div>
+
+          {/* 外側縦長画面（片手操作）専用の下部固定メニューバー（4タブ維持） */}
+          <nav className="duo-bottom-nav" aria-label="下部主要メニュー">
+            {MENU_SECTIONS.map((section) => {
+              const isActive = section.id === activeSection.id
+              return (
+                <button
+                  key={section.id}
+                  id={`bottom-nav-${section.id}`}
+                  type="button"
+                  className={`duo-bottom-nav-btn${isActive ? ' is-active' : ''}`}
+                  onClick={() => handleSelectSection(section.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <span className="duo-bottom-nav-icon">
+                    <MenuIcon name={section.id} size={21} />
+                  </span>
+                  <span className="duo-bottom-nav-label">
+                    {section.shortLabel}
+                  </span>
+                </button>
+              )
+            })}
+          </nav>
+        </>
+      )}
     </div>
   )
 }

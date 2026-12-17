@@ -1553,3 +1553,116 @@
     display: none;
   }
 }
+
+/* =========================================================
+   見積作成・編集導線（新規見積ボタン・編集ボタン・保存通知トースト）
+   ========================================================= */
+.db-pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.db-primary-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(11, 95, 255, 0.24);
+  transition:
+    background-color var(--transition-fast),
+    transform 100ms ease;
+}
+
+.db-primary-action-btn:hover {
+  background: var(--color-accent-hover);
+}
+
+.db-primary-action-btn:active {
+  transform: scale(0.96);
+}
+
+.detail-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.detail-action-row {
+  margin-top: 6px;
+}
+
+.detail-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 11px;
+  background: var(--color-accent);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(11, 95, 255, 0.22);
+  transition:
+    background-color var(--transition-fast),
+    transform 100ms ease;
+}
+
+.detail-edit-btn:hover {
+  background: var(--color-accent-hover);
+}
+
+.detail-edit-btn:active {
+  transform: scale(0.97);
+}
+
+.detail-readonly-note {
+  margin-top: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--color-bg-subtle);
+}
+
+.duo-toast-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--color-success-soft);
+  border-bottom: 1px solid rgba(13, 148, 104, 0.22);
+  color: var(--color-success);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.duo-toast-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.duo-toast-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-success);
+}
+

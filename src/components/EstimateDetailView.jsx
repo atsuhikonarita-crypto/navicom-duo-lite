@@ -1,4 +1,9 @@
 import {
+  getEstimateOriginLabel,
+  isEstimateEditable,
+  isMobileEstimateId,
+} from '../utils/estimateCalc.js'
+import {
   formatCurrency,
   formatDateDisplay,
   formatNumber,
@@ -7,6 +12,7 @@ import {
   normalizeDetailArray,
   parseNumber,
 } from '../utils/format.js'
+import { EditIcon } from './Icons.jsx'
 
 // 明細配列内の一般的なキー名を分かりやすい日本語ラベルへマッピング
 const ITEM_KEY_LABELS = {
@@ -140,18 +146,24 @@ function DetailArraySection({ title, rawArray, emptyText = '登録なし' }) {
 }
 
 /**
- * 見積履歴・売上集計の双方で利用する見積詳細パネル（完全閲覧専用）
+ * 見積履歴・売上集計の双方で利用する見積詳細パネル
+ * - onEditEstimate が渡され、かつ status === "見積中"（受注番号・書出月なし）の場合のみ編集ボタンを表示
+ * - それ以外（受注確定・書出済など）は完全閲覧専用
  */
-export default function EstimateDetailView({ estimate }) {
+export default function EstimateDetailView({ estimate, onEditEstimate }) {
   if (!estimate) return null
 
   const isConfirmed = estimate.status === '受注確定'
+  const editable = Boolean(onEditEstimate) && isEstimateEditable(estimate)
+  const isMobileOrigin = isMobileEstimateId(estimate.estimateId)
+  const originLabel = getEstimateOriginLabel(estimate.estimateId)
   const effectiveAmount = getEstimateEffectiveAmount(estimate)
   const orderTotalNum = parseNumber(estimate.orderGrandTotal)
-  const grandTotalNum = parseNumber(estimate.grandTotal)
+  const grandTotalNum = parseNumber(estimate.grandTotal ?? estimate.projectGrandTotal)
 
   const basicRows = [
     { label: '見積ID', value: formatText(estimate.estimateId) },
+    { label: '登録元', value: originLabel },
     { label: '受注番号', value: formatText(estimate.orderNumber) },
     { label: 'ステータス', value: formatText(estimate.status) },
     { label: '納入場所（お客様）', value: formatText(estimate.deliveryPlace) },
@@ -169,13 +181,22 @@ export default function EstimateDetailView({ estimate }) {
     <article className="duo-detail-sheet" key={estimate.estimateId || estimate.projectName}>
       <header className="duo-detail-header">
         <div className="duo-detail-meta-row">
-          <span
-            className={`status-badge ${
-              isConfirmed ? 'status-badge--confirmed' : 'status-badge--pending'
-            }`}
-          >
-            {formatText(estimate.status, 'ステータス未設定')}
-          </span>
+          <div className="detail-badge-group">
+            <span
+              className={`status-badge ${
+                isConfirmed ? 'status-badge--confirmed' : 'status-badge--pending'
+              }`}
+            >
+              {formatText(estimate.status, 'ステータス未設定')}
+            </span>
+            <span
+              className={`origin-badge ${
+                isMobileOrigin ? 'origin-badge--mobile' : 'origin-badge--pc'
+              }`}
+            >
+              {originLabel}
+            </span>
+          </div>
           <span className="duo-detail-code">
             ID: {formatText(estimate.estimateId)}
           </span>
@@ -187,6 +208,27 @@ export default function EstimateDetailView({ estimate }) {
         <p className="duo-detail-lead">
           納入場所：{formatText(estimate.deliveryPlace)}
         </p>
+
+        {/* 「見積中」案件のみ編集ボタンを表示（受注確定・書出済は完全閲覧専用） */}
+        {editable ? (
+          <div className="detail-action-row">
+            <button
+              id="btn-edit-estimate"
+              type="button"
+              className="detail-edit-btn"
+              onClick={() => onEditEstimate(estimate)}
+            >
+              <EditIcon size={16} />
+              <span>この見積を編集</span>
+            </button>
+          </div>
+        ) : (
+          onEditEstimate && (
+            <p className="detail-readonly-note">
+              閲覧専用（「見積中」以外の案件・受注番号/書出月設定済みの案件は編集できません）
+            </p>
+          )
+        )}
 
         {/* 金額ハイライト */}
         <div className="amount-highlight-grid">
