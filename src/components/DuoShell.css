@@ -1102,11 +1102,34 @@
   gap: 2px;
 }
 
+.env-group-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.env-group-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.env-group-heading {
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
+}
+
 .env-key-caption {
   font-size: 0.7rem;
   font-weight: 500;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: var(--color-text-muted);
+}
+
+.env-purpose-caption {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
 }
 
 .duo-spec-value {

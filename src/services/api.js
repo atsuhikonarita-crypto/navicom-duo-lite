@@ -10,57 +10,100 @@
 
 import { parseNumber, parseYearMonth, toGasDateQuery } from '../utils/format.js'
 
-function readEnv(key) {
-  const value = import.meta.env?.[key]
+function trimEnv(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/**
+ * すべての環境変数を静的参照（import.meta.env.VITE_...）で読み込む
+ * ※Viteの本番ビルドで確実に置換されるよう動的キー参照は使用しない
+ */
 function getEnvValues() {
   return {
-    gasMaterialUrl: readEnv('VITE_GAS_MATERIAL_URL'),
-    gasEstimateUrl: readEnv('VITE_GAS_ESTIMATE_URL'),
-    gasSalesUrl: readEnv('VITE_GAS_SALES_URL'),
-    microCmsDomain: readEnv('VITE_MICROCMS_SERVICE_DOMAIN'),
-    microCmsApiKey: readEnv('VITE_MICROCMS_API_KEY'),
+    // 既存GAS（変更なし）
+    gasMaterialUrl: trimEnv(import.meta.env.VITE_GAS_MATERIAL_URL),
+    gasEstimateUrl: trimEnv(import.meta.env.VITE_GAS_ESTIMATE_URL),
+    gasSalesUrl: trimEnv(import.meta.env.VITE_GAS_SALES_URL),
+    // 材料DB用 microCMS（将来の見積機能・高速取得向け設定枠）
+    materialMicroCmsDomain: trimEnv(import.meta.env.VITE_MICROCMS_SERVICE_DOMAIN),
+    materialMicroCmsApiKey: trimEnv(import.meta.env.VITE_MICROCMS_API_KEY),
+    // 月次報告用 microCMS（売上集計タブの任意連携用）
+    monthlyMicroCmsDomain: trimEnv(import.meta.env.VITE_MONTHLY_MICROCMS_DOMAIN),
+    monthlyMicroCmsApiKey: trimEnv(import.meta.env.VITE_MONTHLY_MICROCMS_API_KEY),
   }
 }
 
 /**
- * 設定画面や状態表示向けに、各環境変数の設定有無を返す
+ * 将来の見積機能・材料高速取得に向けた材料用 microCMS 設定有無の判定
+ * （現在の材料DBタブ一覧・在庫表示は引き続き VITE_GAS_MATERIAL_URL を参照）
+ */
+export function isMaterialMicroCmsConfigured() {
+  const { materialMicroCmsDomain, materialMicroCmsApiKey } = getEnvValues()
+  return Boolean(materialMicroCmsDomain && materialMicroCmsApiKey)
+}
+
+/**
+ * 設定画面や状態表示向けに、各環境変数の設定有無を返す（計7項目）
  * （セキュリティ上、APIキーやURLの生値は返却しない）
  */
 export function getEnvConfigStatus() {
   const env = getEnvValues()
   return [
     {
+      group: 'gas',
+      groupLabel: 'GAS 接続先（閲覧専用）',
       key: 'VITE_GAS_MATERIAL_URL',
       label: '材料DB（GAS）',
       configured: Boolean(env.gasMaterialUrl),
-      requiredFor: '材料DBタブの閲覧',
+      requiredFor: '材料DBタブの一覧・在庫（在庫m／在庫金額）表示',
     },
     {
+      group: 'gas',
+      groupLabel: 'GAS 接続先（閲覧専用）',
       key: 'VITE_GAS_ESTIMATE_URL',
       label: '見積履歴DB（GAS）',
       configured: Boolean(env.gasEstimateUrl),
       requiredFor: '見積履歴タブ・売上集計タブの閲覧',
     },
     {
+      group: 'gas',
+      groupLabel: 'GAS 接続先（閲覧専用）',
       key: 'VITE_GAS_SALES_URL',
       label: '売上DB（GAS）',
       configured: Boolean(env.gasSalesUrl),
       requiredFor: '接続状態チェック（GETのみ）',
     },
     {
+      group: 'materialMicroCms',
+      groupLabel: '材料用 microCMS（将来拡張・高速取得用）',
       key: 'VITE_MICROCMS_SERVICE_DOMAIN',
-      label: 'microCMS サービスドメイン',
-      configured: Boolean(env.microCmsDomain),
-      requiredFor: '売上集計タブの月次目標連携（任意）',
+      label: '材料用 microCMS ドメイン',
+      configured: Boolean(env.materialMicroCmsDomain),
+      requiredFor: '将来の見積・材料高速取得向け設定',
     },
     {
+      group: 'materialMicroCms',
+      groupLabel: '材料用 microCMS（将来拡張・高速取得用）',
       key: 'VITE_MICROCMS_API_KEY',
-      label: 'microCMS APIキー',
-      configured: Boolean(env.microCmsApiKey),
-      requiredFor: '売上集計タブの月次目標連携（任意）',
+      label: '材料用 microCMS APIキー',
+      configured: Boolean(env.materialMicroCmsApiKey),
+      requiredFor: '将来の見積・材料高速取得向け設定',
+    },
+    {
+      group: 'monthlyMicroCms',
+      groupLabel: '月次報告用 microCMS（売上集計 任意連携）',
+      key: 'VITE_MONTHLY_MICROCMS_DOMAIN',
+      label: '月次報告用 microCMS ドメイン',
+      configured: Boolean(env.monthlyMicroCmsDomain),
+      requiredFor: '売上集計タブの月次目標・実績連携（任意）',
+    },
+    {
+      group: 'monthlyMicroCms',
+      groupLabel: '月次報告用 microCMS（売上集計 任意連携）',
+      key: 'VITE_MONTHLY_MICROCMS_API_KEY',
+      label: '月次報告用 microCMS APIキー',
+      configured: Boolean(env.monthlyMicroCmsApiKey),
+      requiredFor: '売上集計タブの月次目標・実績連携（任意）',
     },
   ]
 }
@@ -390,18 +433,27 @@ function extractTargetFromYearSettings(payload, targetYm) {
 }
 
 /**
- * 4. microCMS 月次報告・年間設定の任意連携用データ取得（設定済みの場合のみ実行）
+ * 4. 月次報告用 microCMS（year-settings / monthly-reports）の任意連携データ取得
+ * VITE_MONTHLY_MICROCMS_DOMAIN と VITE_MONTHLY_MICROCMS_API_KEY が設定済みの場合のみ実行し、
  * 404・権限エラー・未設定時は一切エラー表示せず静かに { available: false } を返す
  */
 export async function fetchMicroCmsRawData() {
-  const { microCmsDomain, microCmsApiKey } = getEnvValues()
-  if (!microCmsDomain || !microCmsApiKey) {
+  const { monthlyMicroCmsDomain, monthlyMicroCmsApiKey } = getEnvValues()
+  if (!monthlyMicroCmsDomain || !monthlyMicroCmsApiKey) {
     return { available: false, monthlyPayload: null, yearSettingsPayload: null }
   }
 
   const [monthlyPayload, yearSettingsPayload] = await Promise.all([
-    fetchMicroCmsEndpointSilent(microCmsDomain, microCmsApiKey, 'monthly-reports'),
-    fetchMicroCmsEndpointSilent(microCmsDomain, microCmsApiKey, 'year-settings'),
+    fetchMicroCmsEndpointSilent(
+      monthlyMicroCmsDomain,
+      monthlyMicroCmsApiKey,
+      'monthly-reports',
+    ),
+    fetchMicroCmsEndpointSilent(
+      monthlyMicroCmsDomain,
+      monthlyMicroCmsApiKey,
+      'year-settings',
+    ),
   ])
 
   return {

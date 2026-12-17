@@ -13,8 +13,9 @@ const SETTINGS_ITEMS = [
     id: 'env',
     tag: '接続環境',
     title: 'API接続先と環境変数の設定状況',
-    meta: 'GET閲覧専用',
-    summary: 'GAS（材料・見積・売上）とmicroCMSの環境変数設定状態を確認できます。',
+    meta: '全7項目・GET閲覧専用',
+    summary:
+      'GAS 3項目・材料用microCMS 2項目・月次報告用microCMS 2項目の設定状態を確認できます。',
   },
   {
     id: 'security',
@@ -32,6 +33,8 @@ const SETTINGS_ITEMS = [
   },
 ]
 
+const ENV_GROUP_ORDER = ['gas', 'materialMicroCms', 'monthlyMicroCms']
+
 /**
  * 設定タブ：接続先ステータス確認・売上GAS接続チェック・端末ロック操作
  */
@@ -44,6 +47,18 @@ export function useSettingsTabContent({
 }) {
   const [selectedId, setSelectedId] = useState('env')
   const envStatusList = useMemo(() => getEnvConfigStatus(), [])
+  const groupedEnvStatus = useMemo(
+    () =>
+      ENV_GROUP_ORDER.map((groupId) => {
+        const entries = envStatusList.filter((entry) => entry.group === groupId)
+        return {
+          groupId,
+          groupLabel: entries[0]?.groupLabel || groupId,
+          entries,
+        }
+      }).filter((group) => group.entries.length > 0),
+    [envStatusList],
+  )
 
   const handleSelect = (id) => {
     setSelectedId(id)
@@ -97,37 +112,45 @@ export function useSettingsTabContent({
       <article className="duo-detail-sheet" key="settings-env">
         <header className="duo-detail-header">
           <div className="duo-detail-meta-row">
-            <span className="duo-item-tag">接続環境</span>
+            <span className="duo-item-tag">接続環境（計{envStatusList.length}項目）</span>
             <span className="status-badge status-badge--confirmed">完全閲覧専用（GETのみ）</span>
           </div>
           <h2 className="duo-detail-title">API接続先と環境変数の設定状況</h2>
           <p className="duo-detail-lead">
-            すべての接続先URL・APIキーはビルド時の環境変数（import.meta.env）から読み込まれます。書き込みを伴うPOST通信は実装していません。
+            すべての接続先URL・APIキーはビルド時の静的参照（import.meta.env.VITE_...）から読み込まれます。セキュリティ保護のためキー値そのものは表示しません。
           </p>
         </header>
 
-        <section className="duo-detail-specs" aria-label="環境変数チェック一覧">
-          <dl className="duo-spec-list">
-            {envStatusList.map((entry) => (
-              <div className="duo-spec-row" key={entry.key}>
-                <dt className="duo-spec-label">
-                  <strong>{entry.label}</strong>
-                  <span className="env-key-caption">{entry.key}</span>
-                </dt>
-                <dd className="duo-spec-value">
-                  <span
-                    className={`status-badge ${
-                      entry.configured
-                        ? 'status-badge--confirmed'
-                        : 'status-badge--muted'
-                    }`}
-                  >
-                    {entry.configured ? '設定済み' : `未設定（${entry.key}）`}
-                  </span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+        <section className="duo-detail-specs env-group-stack" aria-label="環境変数チェック一覧">
+          {groupedEnvStatus.map((group) => (
+            <div className="env-group-block" key={group.groupId}>
+              <h3 className="detail-sub-title env-group-heading">
+                {group.groupLabel}（{group.entries.length}項目）
+              </h3>
+              <dl className="duo-spec-list">
+                {group.entries.map((entry) => (
+                  <div className="duo-spec-row" key={entry.key}>
+                    <dt className="duo-spec-label">
+                      <strong>{entry.label}</strong>
+                      <span className="env-key-caption">{entry.key}</span>
+                      <span className="env-purpose-caption">{entry.requiredFor}</span>
+                    </dt>
+                    <dd className="duo-spec-value">
+                      <span
+                        className={`status-badge ${
+                          entry.configured
+                            ? 'status-badge--confirmed'
+                            : 'status-badge--muted'
+                        }`}
+                      >
+                        {entry.configured ? '設定済み' : `未設定（${entry.key}）`}
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
         </section>
 
         <section className="sales-check-box" aria-label="売上DB GAS 接続状態チェック">

@@ -18,19 +18,28 @@ iPhone Duo の「外側縦長画面（片手操作）」と「内側大画面（
    - 品番・品名・用途のキーワード検索、材料区分チップ絞り込み、在庫あり／なし確認
    - タップで全18フィールド（サイズ・仕入/販売単価・在庫m・在庫金額・備考など）をカンマ区切り・円表記で表示
 
-4. **売上集計タブ（`VITE_GAS_ESTIMATE_URL` ＋ microCMS任意連携）**
+4. **売上集計タブ（`VITE_GAS_ESTIMATE_URL` ＋ 月次報告用 microCMS 任意連携）**
    - `status === "受注確定"` の案件を対象月別に自動集計（月次売上合計・受注件数・平均単価・納入場所別/カテゴリー別内訳・受注案件一覧）
-   - `VITE_MICROCMS_SERVICE_DOMAIN` / `VITE_MICROCMS_API_KEY` が設定されている場合のみ `year-settings` / `monthly-reports` へ静かにGETを試み、取得できた場合のみ目標額・達成率を併記
+   - `VITE_MONTHLY_MICROCMS_DOMAIN` / `VITE_MONTHLY_MICROCMS_API_KEY` が設定されている場合のみ `year-settings` / `monthly-reports` へ静かにGETを試み、取得できた場合のみ目標額・達成率を併記
    - `VITE_GAS_SALES_URL` は明示ボタン押下時のみGETで接続状態チェックを実施（書き込み・シート生成POSTは一切行いません）
 
-## 環境変数（`.env` / ホスティング環境）
+## 環境変数（`.env` / ホスティング環境・計7項目）
+
+PC版（`navicom-estimate-var2`）と命名規則を揃え、すべて静的参照（`import.meta.env.VITE_...`）で読み込みます。
 
 ```env
+# 既存GAS（閲覧専用GET）
 VITE_GAS_MATERIAL_URL=
 VITE_GAS_ESTIMATE_URL=
 VITE_GAS_SALES_URL=
+
+# 材料用 microCMS（将来の見積・高速取得向け設定枠）
 VITE_MICROCMS_SERVICE_DOMAIN=
 VITE_MICROCMS_API_KEY=
+
+# 月次報告用 microCMS（売上集計タブの任意連携用）
+VITE_MONTHLY_MICROCMS_DOMAIN=
+VITE_MONTHLY_MICROCMS_API_KEY=
 ```
 
 ## 開発コマンド
