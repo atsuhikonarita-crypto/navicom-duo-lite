@@ -4,6 +4,36 @@
 
 ---
 
+## 2026-12-17 — ガラスフィルム見積モード追加・PC版最新計算仕様への完全統一
+
+### 変更内容
+- **材料・加工方式マスタ取得の最新化**：
+  - microCMS `materials` を `limit=100` + `offset` のページングループで全件取得に対応し、`ガラスフィルム`（`1dno308_j` / `"ガラスフィルム"`）区分を追加。
+  - 参照単価を microCMS `cost_unit_price` / GAS `仕入れ単価m` 優先へ統一（未定義・`null`（GASは空文字含む）のみ販売単価へフォールバック）し、選択肢表示名を `${品名} - ${単価}円/m` へ統一。
+  - `GET ${VITE_GAS_MATERIAL_URL}?action=getProcessingMethods`（カスタムヘッダーなし）による加工方式の動的取得（失敗時 `通常印刷 800` / `電飾用印刷 1600` フォールバック）および `productionTypeName` 保存を実装。
+  - 既存データ復元用の `resolveMaterialId`（ID一致 → 品名＋単価一致 → 品名一致 → 単価一致）および未一致時の一時オプション保持を実装。
+- **製作3モードUI（ガラスフィルム追加）**：
+  - 製作モードを横スクロールしない3分割タブ（`インクジェット` / `カッティングシート` / `ガラスフィルム`・44px以上タップ領域）へ拡張。
+  - `glassFilm` 選択時の専用フォーム（印刷・カット・利益調整・他材料を非表示／0固定）、レイヤー系インラインSVG（`LayersIcon`）、見出し `① ガラスフィルム`、バッジ・仕様テキスト・`推定利益（フィルム分）`・サイン合計バー内訳 `(フィルム ¥... ＋ 副資材 ¥...)` の切替を実装。
+  - `inkjet` / `cutting` 側でも材料掛け率・シートカット単価・カッティング加工単価・利益調整費を手入力調整（`0` 入力保持）できるよう折りたたみ調整枠を追加。
+- **計算ロジック・在取り・保存JSON・LINE出力をPC版最新仕様へ完全統一**：
+  - `ceilToUnit` 導入、二重管理費廃止（直接原価のみ20%）、本体切り上げ単位の統一（`glassFilm` 50円 / 他モード 500円）、副資材（行ごと10円+20%→100円切上・調整単価・下限割れ警告）、オプション／運搬費（100円切上）、物件サマリーKPI（直接原価・管理費・推定利益・想定加工時間・消費税10%切り捨て）を実装。
+  - 在取り自動計算（`src/utils/calculateMeters.js`）をシート幅 `1370mm` 固定・有効幅 `1340mm`・サイン間 `20mm`・前後余白 `400mm`・長辺2〜10分割比較・0.1m単位切上へ統一。
+  - 保存JSONのサイン全フィールド・`calcResult` 16項目、`productCategory`（新規 `""` / 既存編集時は元 `category` 保持）、LINE送信用テキスト（`generateLineText`：副資材有無切替・`ガラスフィルム費:`/`シート製作費:`・消費税10%切捨）を統一。
+- **ルール整備**：`.agent/rules/duo-lite-rules.md` に最新3モード・計算仕様・材料ID・`endMargin: 400`・消費税切り捨て仕様を追記。
+
+### 変更ファイル
+- API：`src/services/api.js`
+- 計算・在取り：`src/utils/estimateCalc.js`, `src/utils/calculateMeters.js`
+- UI・スタイル：`src/components/DuoShell.jsx`, `src/components/EstimateEditor.jsx`, `src/components/SignEditorCard.jsx`, `src/components/EstimateEditor.css`, `src/components/Icons.jsx`, `src/components/EstimateDetailView.jsx`
+- ドキュメント：`.agent/rules/duo-lite-rules.md`, `docs/CHANGELOG.md`
+
+### 確認事項
+- リポジトリ外検証スクリプトで 3モード（ガラスフィルム・インクジェット通常/カット付・カッティング）・副資材・オプション・運搬費・在取り計算・LINE出力・`resolveMaterialId`・`"見積中"` 以外編集/保存ブロックの単体検証を実施し全項目合格（本番GASへのテストPOSTは未実行）。
+- `npm run lint`（0 warnings / 0 errors）・`npm run build` 成功を確認済み。
+
+---
+
 ## 2026-12-17 — 初期構築〜スマホ版見積作成・編集機能およびプロジェクトルール整備
 
 ### 変更内容

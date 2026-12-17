@@ -345,20 +345,150 @@
   background: var(--color-bg-subtle);
 }
 
+.editor-mode-toggle--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
 .editor-mode-btn {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 4px 6px;
   border-radius: 9px;
-  font-size: 0.85rem;
+  font-size: 0.76rem;
   font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   color: var(--color-text-secondary);
   transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+@media (min-width: 440px) {
+  .editor-mode-btn {
+    padding: 4px 10px;
+    font-size: 0.82rem;
+  }
 }
 
 .editor-mode-btn.is-active {
   background: var(--color-bg-surface);
   color: var(--color-accent-ink);
   box-shadow: var(--shadow-xs);
+}
+
+/* ① モード見出し＆仕様バナー */
+.sign-mode-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sign-mode-banner--glass {
+  background: #ecfeff;
+  border-color: rgba(8, 145, 178, 0.28);
+}
+
+.sign-mode-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sign-mode-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.sign-mode-banner--glass .sign-mode-heading {
+  color: #0e7490;
+}
+
+.sign-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sign-mode-pill--glass {
+  background: rgba(8, 145, 178, 0.14);
+  color: #0e7490;
+}
+
+.sign-mode-spec {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  word-break: break-word;
+}
+
+/* 単位付き数値入力（材料掛け率など） */
+.editor-unit-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-unit-suffix {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+/* 単価・掛け率の個別調整（折りたたみ） */
+.rate-adjust-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rate-adjust-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--color-bg-canvas);
+  border: 1px dashed var(--color-border-strong);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  text-align: left;
+}
+
+.rate-adjust-summary {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.rate-adjust-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border);
 }
 
 .editor-switch-row {
@@ -518,6 +648,10 @@
   gap: 8px;
 }
 
+.sub-material-row--alert {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
 .sub-material-top {
   display: flex;
   align-items: center;
@@ -528,6 +662,16 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.sub-material-nums--4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 560px) {
+  .sub-material-nums--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .sign-calc-footer {
@@ -548,6 +692,47 @@
   font-weight: 600;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.sign-profit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-success);
+  font-variant-numeric: tabular-nums;
+}
+
+.sign-profit-negative {
+  color: var(--color-danger);
+}
+
+.sign-total-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.sign-total-bar-breakdown {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.sign-total-bar-amount {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
 }
 
 /* オプション・運搬費 数値4列 */

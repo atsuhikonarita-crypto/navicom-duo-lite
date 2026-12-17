@@ -10,6 +10,7 @@ import {
 } from '../services/api.js'
 import {
   createEmptyEstimateDraft,
+  DEFAULT_PROCESSING_METHODS,
   isEstimateEditable,
   normalizeEstimateToDraft,
 } from '../utils/estimateCalc.js'
@@ -63,6 +64,8 @@ const INITIAL_MATERIAL_CATALOG = {
   lami: [],
   cutting: [],
   retack: [],
+  glassFilm: [],
+  processingMethods: DEFAULT_PROCESSING_METHODS,
   source: '',
   sourceLabel: '',
   warning: '',

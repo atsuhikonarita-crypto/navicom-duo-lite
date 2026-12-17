@@ -9,7 +9,7 @@ import {
   CUSTOMER_CODE_OPTIONS,
   DEFAULT_OPTION_RATE,
   DEFAULT_TRANSPORT_RATE,
-  generateLineShareText,
+  generateLineText,
   getEstimateOriginLabel,
   isEstimateEditable,
   isMobileEstimateId,
@@ -238,7 +238,7 @@ export default function EstimateEditor({
 
   const totals = useMemo(() => calculateEstimateTotals(draft), [draft])
   const lineShareText = useMemo(
-    () => generateLineShareText(draft, totals),
+    () => generateLineText(draft, totals),
     [draft, totals],
   )
 
@@ -283,7 +283,7 @@ export default function EstimateEditor({
   const handleAddSign = () => {
     setDraft((prev) => ({
       ...prev,
-      signs: [...prev.signs, createEmptySign()],
+      signs: [...prev.signs, createEmptySign(prev.signs.length + 1)],
     }))
   }
 
@@ -396,15 +396,15 @@ export default function EstimateEditor({
       updatedAt: result.updatedAt,
       orderNumber: '',
       productCode: originalEstimate?.productCode || '',
-      category: originalEstimate?.category || '',
+      category: result.savedPayload.productCategory,
       orderDate: '',
       deliveryDate: originalEstimate?.deliveryDate || '',
       exportMonth: '',
     })
   }
 
-  const orderTaxIncluded =
-    totals.orderGrandTotal + Math.floor(totals.orderGrandTotal * CONSUMPTION_TAX_RATE)
+  const orderTaxAmount = Math.floor(totals.orderGrandTotal * CONSUMPTION_TAX_RATE)
+  const orderTaxIncluded = totals.orderGrandTotal + orderTaxAmount
 
   return (
     <div className="editor-shell">
@@ -549,7 +549,7 @@ export default function EstimateEditor({
             <div>
               <h3 className="editor-section-title">2. サイン明細</h3>
               <p className="editor-section-sub">
-                インクジェット / カッティングシート・在取り計算・副資材に対応
+                インクジェット / カッティングシート / ガラスフィルム・在取り計算・副資材に対応
               </p>
             </div>
             <button
@@ -613,7 +613,9 @@ export default function EstimateEditor({
         <div className="editor-summary-sheet">
           <div className="editor-summary-header">
             <h3 className="editor-section-title">見積サマリー</h3>
-            <span className="duo-item-tag">区分：{totals.productCategory}</span>
+            <span className="duo-item-tag">
+              区分：{totals.productCategory || '未設定'}
+            </span>
           </div>
 
           {totals.hasBelowCost && (
@@ -633,7 +635,7 @@ export default function EstimateEditor({
               </strong>
             </div>
             <div className="editor-kpi-row">
-              <span>受注予定額（税込10%目安）</span>
+              <span>見積合計（税込・消費税10%切捨 {formatCurrency(orderTaxAmount)}）</span>
               <strong>{formatCurrency(orderTaxIncluded)}</strong>
             </div>
             <div className="editor-kpi-row">
@@ -665,6 +667,28 @@ export default function EstimateEditor({
                 {formatCurrency(totals.transportsProjectTotal)} /{' '}
                 {formatCurrency(totals.transportsOrderTotal)}
               </dd>
+            </div>
+            <div className="editor-breakdown-row">
+              <dt>直接原価合計（受注対象）</dt>
+              <dd>{formatCurrency(totals.totalCost)}</dd>
+            </div>
+            <div className="editor-breakdown-row">
+              <dt>管理費合計（20%・受注対象）</dt>
+              <dd>{formatCurrency(totals.totalAdminFee)}</dd>
+            </div>
+            <div className="editor-breakdown-row">
+              <dt>推定利益（受注対象）</dt>
+              <dd
+                className={
+                  totals.estimatedProfit < 0 ? 'sign-profit-negative' : undefined
+                }
+              >
+                {formatCurrency(totals.estimatedProfit)}
+              </dd>
+            </div>
+            <div className="editor-breakdown-row">
+              <dt>想定加工時間（受注対象）</dt>
+              <dd>{totals.estimatedProcessingHours.toFixed(1)} 時間</dd>
             </div>
           </dl>
 

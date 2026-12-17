@@ -58,13 +58,26 @@
 ---
 
 ## 6. PC版互換ルール
-- PC版（`navicom-estimate-var2`）とデータ互換性を保つため、`signs` / `options` / `transports` の JSON 構造および計算式を一致させること：
-  - インクジェット（通常印刷 `800` / 電飾用印刷 `1600`・カッティング加工追加 `withCut`）
-  - カッティングシート単体
-  - 副資材・基材（`subMaterials`・標準掛け率 `1.2`）
-  - オプション（標準掛け率 `1.2`）・運搬費（標準掛け率 `1.0`）の単価調整方式および原価割れ判定
-  - 在取り自動計算（`src/utils/calculateMeters.js`：左右余白 `30mm`・間隔 `20mm`・前後余白 `200mm`・0.1m 単位切り上げ）
-  - サイン計算額の 1,000 円単位切り上げ（`Math.ceil((minPrice + profitAdjust) / 1000) * 1000`）
+- PC版（`navicom-estimate-var2`）とデータ互換性・計算一致を保つため、材料取得・3モード計算・`signs` / `options` / `transports` の JSON 構造・在取り計算・LINE出力を以下仕様で厳守すること：
+  - **材料・加工方式マスタ取得**：
+    - microCMS `materials` は `limit=100` + `offset` のページングループで全件取得する。
+    - 区分ID（`item.material?.id`）および GAS `材料区分` 対応：メディア `omepou7g7l4x`、ラミネート `eru4r8x0b`、カッティングシート `55shr_o7gl69`、リタックシート `unyp-908t`、ガラスフィルム `1dno308_j`。
+    - 参照単価は microCMS `cost_unit_price`（未定義・`null` のみ `selling_unit_price`）、GAS `仕入れ単価m`（未定義・`null`・空文字のみ `販売単価`）を優先参照する。
+    - 加工方式は `GET ${VITE_GAS_MATERIAL_URL}?action=getProcessingMethods`（カスタムヘッダーなし）で動的取得し、失敗時フォールバックは `通常印刷 (800)` / `電飾用印刷 (1600)` とする。
+    - 既存復元時は `resolveMaterialId`（ID一致 → 品名＋単価一致 → 品名一致 → 単価一致）で解決し、未一致時も保存値を一時オプションとして保持する。
+  - **製作3モードと共通計算式（`ceilToUnit`・`0` 入力保持・二重管理費廃止）**：
+    - `'inkjet'`（インクジェット：材料掛け率 `1.2`・10円切上、印刷単価 + `withCut` 時カッティング加工単価 `1000`、シートカット単価 `300`、利益調整費 `1000`、本体 500円単位切上）
+    - `'cutting'`（カッティングシート：材料掛け率 `1.2`・10円切上、カッティング加工単価 `1000`、シートカット単価 `300`、カッティング利益調整費 `0`、本体 500円単位切上）
+    - `'glassFilm'`（ガラスフィルム：材料掛け率 `1.2`・10円切上、印刷・カット・利益調整は `0` 固定、本体 **50円単位切上**）
+    - 管理費は直接原価のみへ `20%`（`sheetAdminFee = sheetRawCost * 0.2`）とし、二重管理費は発生させない。
+  - **副資材・オプション・運搬費**：
+    - 副資材（`subMaterials`・標準掛け率 `1.2`）：`minUnitPrice = ceilToUnit(unitPrice * rate, 10) + unitPrice * 0.2`、`calculatedUnitPrice = ceilToUnit(minUnitPrice, 100)`、下限割れ判定（`finalUnitPrice < minUnitPrice`）。
+    - オプション（標準掛け率 `1.2`）・運搬費（標準掛け率 `1`）：`calculatedUnitPrice = ceilToUnit(unitPrice * rate, 100)`、原価割れ判定（`finalUnitPrice < unitPrice`）。
+  - **在取り自動計算（`src/utils/calculateMeters.js`）**：
+    - シート物理幅 `1370mm` 固定、左右余白 `30mm`（有効幅 `1340mm`）、サイン間余白 `20mm`、前後余白 `endMargin: 400mm`、長辺2〜10分割比較、`Math.ceil((bestLengthMm + 400) / 100) / 10`（0.1m単位切上）。
+  - **保存 `productCategory` および LINE出力・消費税**：
+    - 新規 `"見積中"` 保存時は `productCategory: ""`、既存 `"見積中"` 編集時は元の `estimate.category || ""` を保持して送信する。
+    - 消費税は `Math.floor(orderGrandTotal * 0.1)`（10% 切り捨て）とし、LINE出力は見送り行除外・ガラスフィルム時の `ガラスフィルム費:` / `シート製作費:` 切替を遵守する。
 
 ---
 

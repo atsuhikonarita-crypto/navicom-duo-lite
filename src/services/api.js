@@ -498,19 +498,26 @@ export function resolveMicroCmsTargetForMonth(rawData, targetYm) {
 }
 
 // =========================================================
-// 5. 見積作成・編集用：材料マスタ取得（microCMS優先 ＋ GASフォールバック）
+// 5. 見積作成・編集用：材料マスタ・加工方式取得（microCMS優先 ＋ GASフォールバック）
 // =========================================================
 
-const MICROCMS_MATERIAL_IDS = {
+export const MICROCMS_MATERIAL_IDS = {
   media: 'omepou7g7l4x',
   lami: 'eru4r8x0b',
   cutting: '55shr_o7gl69',
   retack: 'unyp-908t',
+  glassFilm: '1dno308_j',
 }
+
+export const DEFAULT_PROCESSING_METHODS = [
+  { name: '通常印刷', price: 800 },
+  { name: '電飾用印刷', price: 1600 },
+]
 
 function classifyGasMaterialCategory(categoryText) {
   const text = String(categoryText ?? '').trim()
   if (!text) return null
+  if (text.includes('ガラスフィルム')) return 'glassFilm'
   if (text.includes('メディア')) return 'media'
   if (text.includes('ラミネート') || text.includes('ラミ')) return 'lami'
   if (text.includes('カッティングシート') || text.includes('カッティング')) return 'cutting'
@@ -518,8 +525,12 @@ function classifyGasMaterialCategory(categoryText) {
   return null
 }
 
-function buildCatalogFromGas(gasMaterials = []) {
-  const catalog = { media: [], lami: [], cutting: [], retack: [] }
+function formatMaterialOptionLabel(name, unitCost) {
+  return `${name || '名称未設定'} - ${Number(unitCost || 0).toLocaleString()}円/m`
+}
+
+export function buildCatalogFromGas(gasMaterials = []) {
+  const catalog = { media: [], lami: [], cutting: [], retack: [], glassFilm: [] }
   if (!Array.isArray(gasMaterials)) return catalog
 
   gasMaterials.forEach((item, idx) => {
@@ -527,13 +538,17 @@ function buildCatalogFromGas(gasMaterials = []) {
     const bucket = classifyGasMaterialCategory(item['材料区分'])
     if (!bucket) return
 
-    const name = String(item['品名'] || item['品番'] || '').trim()
-    if (!name) return
+    const name = String(item['品名'] || item['品番'] || '').trim() || '名称未設定'
+    const rawCost = item['仕入れ単価m']
+    const hasCost =
+      rawCost !== undefined && rawCost !== null && String(rawCost).trim() !== ''
+    const unitCost = parseNumber(hasCost ? rawCost : item['販売単価']) ?? 0
 
     catalog[bucket].push({
       id: `gas-${bucket}-${item.rowNumber ?? idx}`,
       name,
-      price: parseNumber(item['販売単価']) ?? 0,
+      price: unitCost,
+      displayName: formatMaterialOptionLabel(name, unitCost),
       width: parseNumber(item['幅']) ?? 0,
     })
   })
@@ -541,8 +556,8 @@ function buildCatalogFromGas(gasMaterials = []) {
   return catalog
 }
 
-function buildCatalogFromMicroCms(contents = []) {
-  const catalog = { media: [], lami: [], cutting: [], retack: [] }
+export function buildCatalogFromMicroCms(contents = []) {
+  const catalog = { media: [], lami: [], cutting: [], retack: [], glassFilm: [] }
   if (!Array.isArray(contents)) return catalog
 
   contents.forEach((item, idx) => {
@@ -553,15 +568,22 @@ function buildCatalogFromMicroCms(contents = []) {
     else if (matId === MICROCMS_MATERIAL_IDS.lami) bucket = 'lami'
     else if (matId === MICROCMS_MATERIAL_IDS.cutting) bucket = 'cutting'
     else if (matId === MICROCMS_MATERIAL_IDS.retack) bucket = 'retack'
+    else if (matId === MICROCMS_MATERIAL_IDS.glassFilm) bucket = 'glassFilm'
     if (!bucket) return
 
-    const name = String(item.item_name || item.item_code || '').trim()
-    if (!name) return
+    const name = String(item.item_name || item.item_code || '').trim() || '名称未設定'
+    // 仕入れ単価（cost_unit_price）を優先し、未定義・null のみ販売単価へフォールバック
+    const rawCost =
+      item.cost_unit_price !== undefined && item.cost_unit_price !== null
+        ? item.cost_unit_price
+        : item.selling_unit_price
+    const unitCost = parseNumber(rawCost) ?? 0
 
     catalog[bucket].push({
       id: item.id || `cms-${bucket}-${idx}`,
       name,
-      price: parseNumber(item.selling_unit_price) ?? 0,
+      price: unitCost,
+      displayName: formatMaterialOptionLabel(name, unitCost),
       width: parseNumber(item.width) ?? 0,
     })
   })
@@ -574,28 +596,121 @@ function countCatalogItems(catalog) {
     catalog.media.length +
     catalog.lami.length +
     catalog.cutting.length +
-    catalog.retack.length
+    catalog.retack.length +
+    catalog.glassFilm.length
   )
 }
 
 /**
- * 見積エディタ用の材料選択肢を取得（microCMS優先 → GASフォールバック）
+ * microCMS の materials を limit=100 + offset のページングループで全件取得
+ */
+async function fetchMicroCmsMaterialsAll(domain, apiKey) {
+  const limit = 100
+  const maxPages = 50
+  let offset = 0
+  const allContents = []
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const url = `https://${encodeURIComponent(domain)}.microcms.io/api/v1/materials?limit=${limit}&offset=${offset}`
+    let response
+    try {
+      response = await fetch(url, {
+        headers: {
+          'X-MICROCMS-API-KEY': apiKey,
+        },
+      })
+    } catch {
+      break
+    }
+
+    if (!response.ok) break
+
+    let data
+    try {
+      data = await response.json()
+    } catch {
+      break
+    }
+
+    const contents = Array.isArray(data?.contents) ? data.contents : []
+    allContents.push(...contents)
+
+    const totalCount = parseNumber(data?.totalCount)
+    if (contents.length < limit) break
+    if (totalCount !== null && allContents.length >= totalCount) break
+
+    offset += limit
+  }
+
+  return allContents
+}
+
+/**
+ * GAS から加工方式（印刷方式）リストを動的取得（カスタムヘッダーなしGET）
+ * 未設定・取得失敗・空レスポンス時はデフォルト2方式へフォールバック
+ */
+export async function fetchProcessingMethods() {
+  const { gasMaterialUrl } = getEnvValues()
+  if (!gasMaterialUrl) {
+    return DEFAULT_PROCESSING_METHODS.map((m) => ({ ...m }))
+  }
+
+  try {
+    const url = buildUrlWithParams(gasMaterialUrl, {
+      action: 'getProcessingMethods',
+    })
+    // CORSプリフライト回避のためカスタムヘッダーなしで呼び出す
+    const response = await fetch(url)
+    if (!response.ok) {
+      return DEFAULT_PROCESSING_METHODS.map((m) => ({ ...m }))
+    }
+
+    const rawText = await response.text()
+    const parsed = JSON.parse(rawText)
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.data)
+        ? parsed.data
+        : Array.isArray(parsed?.methods)
+          ? parsed.methods
+          : []
+
+    const mapped = rawList
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return null
+        const name = String(entry['加工方式'] ?? entry.name ?? '').trim()
+        const price = parseNumber(entry['金額/m'] ?? entry.price)
+        if (!name || price === null || price < 0) return null
+        return { name, price }
+      })
+      .filter(Boolean)
+
+    return mapped.length > 0
+      ? mapped
+      : DEFAULT_PROCESSING_METHODS.map((m) => ({ ...m }))
+  } catch {
+    return DEFAULT_PROCESSING_METHODS.map((m) => ({ ...m }))
+  }
+}
+
+/**
+ * 見積エディタ用の材料選択肢・加工方式を取得（microCMS優先 → GASフォールバック）
  */
 export async function fetchEstimateMaterialCatalog(cachedGasMaterials = []) {
   const { materialMicroCmsDomain, materialMicroCmsApiKey } = getEnvValues()
+  const processingMethodsPromise = fetchProcessingMethods()
 
-  // 1) microCMS（材料用）が設定されていれば優先取得
+  // 1) microCMS（材料用）が設定されていればページング全件取得を優先
   if (materialMicroCmsDomain && materialMicroCmsApiKey) {
-    const payload = await fetchMicroCmsEndpointSilent(
-      materialMicroCmsDomain,
-      materialMicroCmsApiKey,
-      'materials',
-    )
-    const contents = Array.isArray(payload?.contents) ? payload.contents : []
+    const [contents, processingMethods] = await Promise.all([
+      fetchMicroCmsMaterialsAll(materialMicroCmsDomain, materialMicroCmsApiKey),
+      processingMethodsPromise,
+    ])
     const cmsCatalog = buildCatalogFromMicroCms(contents)
     if (countCatalogItems(cmsCatalog) > 0) {
       return {
         ...cmsCatalog,
+        processingMethods,
         source: 'microcms',
         sourceLabel: 'microCMS（材料マスタ）',
         warning: '',
@@ -612,10 +727,12 @@ export async function fetchEstimateMaterialCatalog(cachedGasMaterials = []) {
     }
   }
 
+  const processingMethods = await processingMethodsPromise
   const gasCatalog = buildCatalogFromGas(gasList)
   if (countCatalogItems(gasCatalog) > 0) {
     return {
       ...gasCatalog,
+      processingMethods,
       source: 'gas',
       sourceLabel: 'GAS 材料DB（フォールバック）',
       warning: '',
@@ -627,6 +744,8 @@ export async function fetchEstimateMaterialCatalog(cachedGasMaterials = []) {
     lami: [],
     cutting: [],
     retack: [],
+    glassFilm: [],
+    processingMethods,
     source: 'empty',
     sourceLabel: '未取得',
     warning:
@@ -749,7 +868,8 @@ export async function saveEstimateToGas(payload, originalEstimate = null) {
     options: Array.isArray(payload.options) ? payload.options : [],
     transports: Array.isArray(payload.transports) ? payload.transports : [],
     status: '見積中',
-    productCategory: payload.productCategory === 'CUTTING' ? 'CUTTING' : 'IJ',
+    // 新規 "見積中" 保存時は ""、既存 "見積中" 編集時は元の estimate.category || "" をそのまま保持
+    productCategory: String(payload.productCategory ?? '').trim(),
   }
 
   let response
