@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { saveEstimateToGas } from '../services/api.js'
 import {
   buildSaveEstimatePayload,
@@ -222,19 +222,37 @@ function LineItemsEditorSection({
  */
 export default function EstimateEditor({
   initialDraft,
+  draft: controlledDraft = null,
+  onDraftChange = null,
   originalEstimate = null,
   materialCatalog,
   customerSuggestions = [],
+  isTabMode = false,
+  sideNav = null,
   onCancel,
+  onReset,
   onSaved,
   onReloadMaterials,
 }) {
-  const [draft, setDraft] = useState(initialDraft)
+  const [localDraft, setLocalDraft] = useState(initialDraft)
   const [validationError, setValidationError] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [resetConfirming, setResetConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [copyFeedback, setCopyFeedback] = useState('')
+
+  const draft = controlledDraft || localDraft
+  const setDraft = useCallback(
+    (updater) => {
+      if (onDraftChange) {
+        onDraftChange(updater)
+      } else {
+        setLocalDraft(updater)
+      }
+    },
+    [onDraftChange],
+  )
 
   const totals = useMemo(() => calculateEstimateTotals(draft), [draft])
   const lineShareText = useMemo(
@@ -406,21 +424,70 @@ export default function EstimateEditor({
   const orderTaxAmount = Math.floor(totals.orderGrandTotal * CONSUMPTION_TAX_RATE)
   const orderTaxIncluded = totals.orderGrandTotal + orderTaxAmount
 
+  const handleConfirmReset = () => {
+    setResetConfirming(false)
+    setValidationError('')
+    setSaveError('')
+    setConfirmOpen(false)
+    if (onReset) onReset()
+  }
+
   return (
-    <div className="editor-shell">
+    <div className={`editor-shell${isTabMode ? ' editor-shell--tab' : ''}`}>
       {/* 左ペイン（外側時は上部1カラム）：入力フォーム全体 */}
       <div className="editor-form-pane">
+        {sideNav}
+
         <div className="editor-topbar">
-          <button
-            id="btn-editor-cancel"
-            type="button"
-            className="duo-back-btn"
-            onClick={onCancel}
-            disabled={saving}
-          >
-            <ChevronLeftIcon size={18} />
-            <span>一覧に戻る</span>
-          </button>
+          {isTabMode ? (
+            <div className="editor-topbar-actions">
+              {resetConfirming ? (
+                <div className="editor-reset-confirm" role="group" aria-label="入力内容のリセット確認">
+                  <span className="editor-reset-confirm-label">内容をクリアしますか？</span>
+                  <button
+                    id="btn-editor-reset-confirm"
+                    type="button"
+                    className="editor-reset-confirm-btn"
+                    onClick={handleConfirmReset}
+                    disabled={saving}
+                  >
+                    クリアする
+                  </button>
+                  <button
+                    id="btn-editor-reset-cancel"
+                    type="button"
+                    className="editor-reset-cancel-btn"
+                    onClick={() => setResetConfirming(false)}
+                    disabled={saving}
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id="btn-editor-reset"
+                  type="button"
+                  className="editor-reset-btn"
+                  onClick={() => setResetConfirming(true)}
+                  disabled={saving}
+                >
+                  <RefreshIcon size={15} />
+                  <span>内容をクリア</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              id="btn-editor-cancel"
+              type="button"
+              className="duo-back-btn"
+              onClick={onCancel}
+              disabled={saving}
+            >
+              <ChevronLeftIcon size={18} />
+              <span>一覧に戻る</span>
+            </button>
+          )}
 
           <div className="editor-topbar-badges">
             <span

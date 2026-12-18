@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-18 — 「新規見積」を業務メニュー・下部ナビの独立同階層項目へ分離
+
+### 変更内容
+- **業務メニュー・下部固定ナビの5項目化（同階層独立）**：
+  - `src/data/navigation.js` の `MENU_SECTIONS` に `新規見積`（`id: 'new-estimate'`・下部タブ略称 `新規`）を `見積履歴`（略称 `履歴`）・`材料DB`・`売上集計`・`設定` と同階層で独立追加し、`src/components/Icons.jsx` に `NewEstimateIcon` を追加。
+  - 内側大画面（幅 768px 以上）では「新規見積」タブ表示中も左ペイン上部に「業務メニュー（5項目）」を常時表示（768〜1023px は上部全幅＋2×2、1024px 以上の新規見積タブ内は横5列コンパクト配置）し、左ペインにフォーム・右ペインにサマリー／LINE出力／保存ボタンを2ペイン表示。
+  - 外側縦画面（幅 768px 未満）では下部固定ナビを5タブ構成（タップ領域 44px 以上・セーフエリア維持）へ拡張し、「新規見積」タブ時は下部固定サマリーバーを下部ナビ直上へ重なりなく配置。
+- **見積履歴からの新規見積ボタン分離と下書き保持**：
+  - `src/components/EstimatesPane.jsx` ヘッダー内の `+ 新規見積` ボタンを削除し、空状態案内文言を「新規見積」メニュー案内へ更新（既存「見積中」案件詳細からの編集導線・安全ガードレールは従来どおり維持）。
+  - 「新規見積」タブの入力途中ドラフト（`newEstimateDraft`）を `DuoShell` で保持し、他タブ（材料DB・見積履歴等）へ切り替えて戻っても入力内容を維持。インライン2段階確認付きの「内容をクリア」ボタンおよび保存完了時の自動初期化（次回新規作成時に新しい `EST-M-${Date.now()}` 発番）を実装。
+- **ルール同期**：`.agent/rules/duo-lite-rules.md` のタブ構成記述を5タブ構成へ更新。
+
+### 変更ファイル
+- ナビ・アイコン：`src/data/navigation.js`, `src/components/Icons.jsx`
+- 画面シェル・見積UI：`src/components/DuoShell.jsx`, `src/components/DuoShell.css`, `src/components/EstimatesPane.jsx`, `src/components/EstimateEditor.jsx`, `src/components/EstimateEditor.css`
+- ルール・履歴：`.agent/rules/duo-lite-rules.md`, `docs/CHANGELOG.md`
+
+### 確認事項
+- `npm run lint`（0 warnings / 0 errors）・`npm run build` 成功を確認済み。
+- ローカルプレビュー上で 1200×800・820×900・390×844 の各幅を検証し、5項目業務メニュー表示・見積履歴内旧ボタン非表示・タブ往復時の下書き保持・内容クリア時のID再発番・モバイル5タブ（高さ 53px）と下部固定サマリーバーの非重なり・コンソールエラーゼロを確認済み（本番GASへのテストPOSTは未実行）。
+
+---
+
 ## 2026-12-17 — ガラスフィルム見積モード追加・PC版最新計算仕様への完全統一
 
 ### 変更内容

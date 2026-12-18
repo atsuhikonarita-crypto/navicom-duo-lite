@@ -1,12 +1,18 @@
 /**
- * NAVICOM Duo Lite ナビゲーション定義（業務DB閲覧専用モード）
+ * NAVICOM Duo Lite ナビゲーション定義（5メニュー構成）
  */
 
 export const MENU_SECTIONS = [
   {
+    id: 'new-estimate',
+    label: '新規見積',
+    shortLabel: '新規',
+    subtitle: '見積作成・在取り計算・LINE出力',
+  },
+  {
     id: 'estimates',
     label: '見積履歴',
-    shortLabel: '見積',
+    shortLabel: '履歴',
     subtitle: '案件検索・ステータス・明細確認',
   },
   {

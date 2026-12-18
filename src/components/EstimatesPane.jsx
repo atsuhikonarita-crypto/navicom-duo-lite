@@ -15,7 +15,6 @@ import EstimateDetailView from './EstimateDetailView.jsx'
 import {
   ChevronRightIcon,
   CloseIcon,
-  PlusIcon,
   RefreshIcon,
   SearchIcon,
 } from './Icons.jsx'
@@ -36,7 +35,7 @@ const DATE_PRESETS = [
 
 /**
  * 見積履歴DBタブ：一覧ペイン（左／外側画面）と詳細ペイン（右／外側詳細画面）を生成
- * - `+ 新規見積` ボタン、一覧・詳細での「スマホ版 / PC版」登録元バッジを表示
+ * - 一覧・詳細での「スマホ版 / PC版」登録元バッジを表示
  * - 「見積中」案件の詳細から編集画面へ遷移可能（受注確定・書出済は完全閲覧専用）
  */
 export function useEstimatesTabContent({
@@ -46,7 +45,6 @@ export function useEstimatesTabContent({
   onSelectEstimateKey,
   onChangeQueryAndFetch,
   onRefresh,
-  onCreateEstimate,
   onEditEstimate,
   isTwoPane,
   onSelectDetailMobile,
@@ -154,7 +152,7 @@ export function useEstimatesTabContent({
 
   const primaryContent = (
     <div className="db-pane-stack">
-      {/* ヘッダー＆新規見積＋更新ボタン */}
+      {/* ヘッダー＆更新ボタン */}
       <div className="db-pane-top">
         <div>
           <h2 className="duo-section-heading">見積履歴</h2>
@@ -167,15 +165,6 @@ export function useEstimatesTabContent({
         </div>
 
         <div className="db-pane-actions">
-          <button
-            id="btn-new-estimate"
-            type="button"
-            className="db-primary-action-btn"
-            onClick={onCreateEstimate}
-          >
-            <PlusIcon size={16} />
-            <span>新規見積</span>
-          </button>
           <button
             id="btn-refresh-estimates"
             type="button"
@@ -302,7 +291,7 @@ export function useEstimatesTabContent({
           description={
             keyword || statusFilter !== 'all'
               ? '検索キーワードやステータス絞り込みを解除すると他の案件が表示されます。'
-              : '指定期間内のデータがありません。「+ 新規見積」で作成するか期間を変更してください。'
+              : '指定期間内のデータがありません。「新規見積」メニューから作成するか期間を変更してください。'
           }
           actionLabel={
             keyword || statusFilter !== 'all'
@@ -403,7 +392,7 @@ export function useEstimatesTabContent({
         title="見積案件を選択してください"
         description={
           state.unconfigured
-            ? `環境変数 ${state.envVar} が設定されると見積詳細を表示できます。「+ 新規見積」から作成画面の操作確認も可能です。`
+            ? `環境変数 ${state.envVar} が設定されると見積詳細を表示できます。「新規見積」メニューから作成画面の操作確認も可能です。`
             : '左の一覧から案件をタップすると、金額・納期・明細の詳細を表示します。「見積中」の案件はそのまま編集できます。'
         }
       />

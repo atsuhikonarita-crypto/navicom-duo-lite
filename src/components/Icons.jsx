@@ -463,8 +463,33 @@ export function LayersIcon({ size = 16 }) {
   )
 }
 
+export function NewEstimateIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 3.5h8.5L19 8v4.5" />
+      <path d="M14 3.5V8h4.5" />
+      <path d="M11 20.5H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1" />
+      <path d="M8.5 11.5h4.5M8.5 15h2.5" />
+      <circle cx="17" cy="17" r="4" />
+      <path d="M17 15.2v3.6M15.2 17h3.6" />
+    </svg>
+  )
+}
+
 export function MenuIcon({ name, size = 20 }) {
   switch (name) {
+    case 'new-estimate':
+      return <NewEstimateIcon size={size} />
     case 'estimates':
       return <EstimatesIcon size={size} />
     case 'materials':

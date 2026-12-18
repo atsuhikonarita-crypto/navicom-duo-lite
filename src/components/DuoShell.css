@@ -1326,7 +1326,7 @@
   transform: scale(0.98);
 }
 
-/* 外側画面（片手操作）用の下部固定メニューバー */
+/* 外側画面（片手操作）用の下部固定メニューバー（5タブ構成） */
 .duo-bottom-nav {
   position: fixed;
   left: 0;
@@ -1334,9 +1334,10 @@
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 8px calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom))
-    calc(10px + var(--safe-left));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 8px calc(6px + var(--safe-right)) calc(8px + var(--safe-bottom))
+    calc(6px + var(--safe-left));
   min-height: calc(var(--bottom-nav-height) + var(--safe-bottom));
   background: var(--color-bg-elevated);
   backdrop-filter: blur(18px);
@@ -1438,8 +1439,13 @@
     gap: 6px;
   }
 
+  .duo-side-nav-item--featured {
+    grid-column: 1 / -1;
+  }
+
   .duo-side-nav-btn {
     width: 100%;
+    min-height: 44px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1453,6 +1459,19 @@
       background-color var(--transition-fast),
       border-color var(--transition-fast),
       color var(--transition-fast);
+  }
+
+  .duo-side-nav-btn--featured:not(.is-active) {
+    border-color: rgba(11, 95, 255, 0.22);
+    background: linear-gradient(
+      90deg,
+      rgba(234, 241, 255, 0.55) 0%,
+      var(--color-bg-surface) 60%
+    );
+  }
+
+  .duo-side-nav-btn--featured:not(.is-active) .duo-side-nav-icon {
+    color: var(--color-accent);
   }
 
   .duo-side-nav-btn:hover {
